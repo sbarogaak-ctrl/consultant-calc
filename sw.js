@@ -46,6 +46,11 @@ self.addEventListener('fetch', (event) => {
     const url = new URL(request.url);
     if (url.origin !== self.location.origin) return;
 
+    // The public lead calculator at /qest/ runs its own service worker and cache.
+    // Leave those requests alone so a visit there never overwrites this app's offline copy.
+    const scopePath = new URL(self.registration.scope).pathname;
+    if (url.pathname.startsWith(scopePath + 'qest/')) return;
+
     if (request.mode === 'navigate') {
         event.respondWith((async () => {
             try {
