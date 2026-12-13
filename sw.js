@@ -1,0 +1,78 @@
+const CACHE = 'calc-07cb74f57506';
+const ASSETS = [
+    "./index.html",
+    "./app.js",
+    "./app.css",
+    "./manifest.webmanifest",
+    "./apple-touch-icon.png",
+    "./icon-192.png",
+    "./icon-512.png",
+    "./maskable-192.png",
+    "./maskable-512.png",
+    "./GT-America-Standard-Bold.woff2",
+    "./GT-America-Standard-Medium.woff2",
+    "./GT-America-Standard-Regular.woff2",
+    "./SeasonMix-Medium.woff2",
+    "./SeasonMix-Regular.woff2",
+    "./aime-300.woff2",
+    "./aime-400.woff2",
+    "./aime-700.woff2",
+    "./aime-800.woff2",
+    "./melange-grotesk-350.woff2",
+    "./melange-grotesk-400.woff2",
+    "./melange-grotesk-500.woff2",
+    "./melange-grotesk-600.woff2"
+];
+
+self.addEventListener('install', (event) => {
+    event.waitUntil((async () => {
+        const cache = await caches.open(CACHE);
+        await cache.addAll(ASSETS);
+        await self.skipWaiting();
+    })());
+});
+
+self.addEventListener('activate', (event) => {
+    event.waitUntil((async () => {
+        const keys = await caches.keys();
+        await Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)));
+        await self.clients.claim();
+    })());
+});
+
+self.addEventListener('fetch', (event) => {
+    const request = event.request;
+    if (request.method !== 'GET') return;
+    const url = new URL(request.url);
+    if (url.origin !== self.location.origin) return;
+
+    if (request.mode === 'navigate') {
+        event.respondWith((async () => {
+            try {
+                const response = await fetch(request);
+                if (response && response.ok) {
+                    const cache = await caches.open(CACHE);
+                    await cache.put('index.html', response.clone());
+                }
+                return response;
+            } catch {
+                const cache = await caches.open(CACHE);
+                return (await cache.match('index.html')) || (await cache.match('./index.html')) || Response.error();
+            }
+        })());
+        return;
+    }
+
+    event.respondWith((async () => {
+        const cache = await caches.open(CACHE);
+        const hit = await cache.match(request, { ignoreSearch: true });
+        if (hit) return hit;
+        try {
+            const response = await fetch(request);
+            if (response && response.ok) await cache.put(request, response.clone());
+            return response;
+        } catch {
+            return (await cache.match(request, { ignoreSearch: true })) || Response.error();
+        }
+    })());
+});
