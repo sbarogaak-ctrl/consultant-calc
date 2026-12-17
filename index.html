@@ -34,15 +34,15 @@
             left: 12px;
             z-index: 5;
             display: block;
-            width: 100px;
-            padding: 8px 8px 6px;
+            width: 86px;
+            padding: 7px 7px 5px;
             background: #fbf6ec;
             border-radius: 14px;
             text-align: center;
             text-decoration: none;
             box-shadow: 0 4px 16px rgba(0, 0, 0, .28);
         }
-        .qr-chip img { display: block; width: 84px; height: 84px; border-radius: 6px; }
+        .qr-chip img { display: block; width: 70px; height: 70px; border-radius: 6px; }
         .qr-chip span {
             display: block;
             margin-top: 4px;
@@ -50,16 +50,18 @@
             color: rgba(10, 27, 46, .72);
         }
         body:has(.calc-install) .qr-chip { top: 124px; }
-        #root .file-fact { padding-left: 100px; text-wrap: balance; }
+        #root .file-title, #root .file-fact, #root .file-intro { padding-left: 100px; }
         @media (max-width: 360px) {
-            .qr-chip { width: 88px; padding: 6px 6px 5px; }
-            .qr-chip img { width: 76px; height: 76px; }
+            .qr-chip { width: 74px; padding: 6px 6px 4px; }
+            .qr-chip img { width: 60px; height: 60px; }
+            .qr-chip span { font-size: 8.5px; }
+            #root .file-title, #root .file-fact, #root .file-intro { padding-left: 86px; }
         }
     </style>
 </head>
 <body>
     <a class="qr-chip" href="./links/" aria-label="كل حسابات ذا كونسلتنت — امسح الكود">
-        <img src="./links/qr-links.png" width="84" height="84" alt="كود QR لكل حسابات ذا كونسلتنت" />
+        <img src="./links/qr-links.png" width="70" height="70" alt="كود QR لكل حسابات ذا كونسلتنت" />
         <span>امسح الكود</span>
     </a>
     <div id="root"><div id="boot">…</div></div>

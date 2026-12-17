@@ -312,8 +312,8 @@ body.cb-open .screen { padding-bottom: calc(190px + env(safe-area-inset-bottom))
     left: 14px;
     z-index: 5;
     display: block;
-    width: 100px;
-    padding: 8px 8px 6px;
+    width: 86px;
+    padding: 7px 7px 5px;
     background: var(--paper);
     border: 1px solid var(--line);
     border-radius: 14px;
@@ -321,18 +321,20 @@ body.cb-open .screen { padding-bottom: calc(190px + env(safe-area-inset-bottom))
     text-decoration: none;
     box-shadow: 0 4px 14px rgba(15, 44, 79, .10);
 }
-.qr-chip img { display: block; width: 84px; height: 84px; border-radius: 6px; }
-.sub { padding-left: 104px; }
+.qr-chip img { display: block; width: 70px; height: 70px; border-radius: 6px; }
+.head { padding-left: 100px; }
 .qr-chip span { display: block; margin-top: 4px; font-size: 9.5px; color: var(--ink-70); }
 @media (max-width: 360px) {
-    .qr-chip { width: 88px; padding: 6px 6px 5px; }
-    .qr-chip img { width: 76px; height: 76px; }
+    .qr-chip { width: 74px; padding: 6px 6px 4px; }
+    .qr-chip img { width: 60px; height: 60px; }
+    .qr-chip span { font-size: 8.5px; }
+    .head { padding-left: 86px; }
 }
     </style>
 </head>
 <body>
 <a class="qr-chip" href="../links/" aria-label="كل حسابات ذا كونسلتنت — امسح الكود">
-    <img src="../links/qr-links.png" width="84" height="84" alt="كود QR لكل حسابات ذا كونسلتنت" />
+    <img src="../links/qr-links.png" width="70" height="70" alt="كود QR لكل حسابات ذا كونسلتنت" />
     <span>امسح الكود</span>
 </a>
 
@@ -342,7 +344,7 @@ body.cb-open .screen { padding-bottom: calc(190px + env(safe-area-inset-bottom))
             <span class="name">المستشار</span>
         </div>
 
-        <div>
+        <div class="head">
             <h1>قسطك قبل ما تكلم</h1>
             <p class="sub">سعر الوحدة والمقدم والصيانة وعدد السنين، والباقي علينا.</p>
         </div>
