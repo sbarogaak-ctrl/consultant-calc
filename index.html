@@ -50,12 +50,14 @@
             color: rgba(10, 27, 46, .72);
         }
         body:has(.calc-install) .qr-chip { top: 124px; }
-        #root .file-title, #root .file-fact, #root .file-intro { padding-left: 100px; }
+        #root .file-header { position: relative; }
+        #root .file-header > .qr-chip { top: 8px; left: 8px; }
+        #root .file-title, #root .file-fact, #root .file-intro { padding-left: 112px; }
         @media (max-width: 360px) {
             .qr-chip { width: 74px; padding: 6px 6px 4px; }
             .qr-chip img { width: 60px; height: 60px; }
             .qr-chip span { font-size: 8.5px; }
-            #root .file-title, #root .file-fact, #root .file-intro { padding-left: 86px; }
+            #root .file-title, #root .file-fact, #root .file-intro { padding-left: 96px; }
         }
     </style>
 </head>
@@ -67,5 +69,28 @@
     <div id="root"><div id="boot">…</div></div>
 
     <script type="module" src="./app.js"></script>
+    <script>
+        // anchor the QR card to the top-left of the page header, so it can never
+        // slide under the install banner or get clipped at the top edge
+        (function () {
+            function place() {
+                var chip = document.querySelector('.qr-chip');
+                var hdr = document.querySelector('.file-header');
+                if (!chip || !hdr) return false;
+                if (chip.parentElement !== hdr) {
+                    hdr.style.position = 'relative';
+                    hdr.insertBefore(chip, hdr.firstChild);
+                }
+                chip.style.top = '8px';
+                chip.style.left = '8px';
+                return true;
+            }
+            if (!place()) {
+                document.addEventListener('DOMContentLoaded', place);
+                var n = 0;
+                var t = setInterval(function () { if (place() || ++n > 40) clearInterval(t); }, 150);
+            }
+        })();
+    </script>
 </body>
 </html>
