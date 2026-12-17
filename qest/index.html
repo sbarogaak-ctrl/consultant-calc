@@ -2,9 +2,11 @@
 <html lang="ar" dir="rtl">
 <head>
     <meta charset="utf-8" />
+    <meta name="referrer" content="no-referrer" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>حاسبة القسط — المستشار</title>
-    <meta name="description" content="احسب المقدم والقسط الشهري وإجمالي المدفوع في ثانية، وابعت الأرقام على واتساب." />
+    <meta name="description" content="احسب المقدم والقسط الشهري وسعر المتر والعائد على الاستثمار، من غير تسجيل." />
     <meta name="theme-color" content="#0F2C4F" />
     <meta name="color-scheme" content="light" />
     <link rel="manifest" href="./manifest.webmanifest" />
@@ -242,10 +244,7 @@ h1 {
     margin-top: 2px;
 }
 .cta svg { width: 21px; height: 21px; }
-.cta.off {
-    opacity: .45;
-    pointer-events: none;
-}
+
 
 .note {
     margin: 0;
@@ -256,399 +255,192 @@ h1 {
 }
 .spacer { flex: 1 1 auto; min-height: 2px; }
 
-/* ===== analytics consent ===== */
-.cookie {
-    position: fixed;
-    inset-inline: 0;
-    bottom: 0;
-    z-index: 50;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 14px 18px calc(14px + env(safe-area-inset-bottom));
-    background: var(--paper);
-    border-top: 1px solid var(--line);
-    box-shadow: 0 -6px 24px rgba(15, 44, 79, .10);
-}
-.cookie[hidden] { display: none; }
-.cookie-txt {
-    margin: 0;
-    font-size: 12.5px;
-    line-height: 1.55;
-    color: var(--ink-70);
-}
-.cookie-btns { display: flex; gap: 9px; }
-.cookie-btns button {
-    flex: 1 1 0;
-    min-height: 42px;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    font-family: inherit;
-    font-size: 14.5px;
-    font-weight: 700;
-    cursor: pointer;
-}
-.cookie-yes { background: var(--gold); border-color: var(--gold); color: var(--navy); }
-.cookie-no { background: transparent; color: var(--ink-70); }
-.cookie-link {
-    display: inline;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    background: none;
-    font-family: inherit;
-    font-size: 11.5px;
-    color: var(--ink-45);
-    text-decoration: underline;
-    cursor: pointer;
-}
-body.cb-open .screen { padding-bottom: calc(190px + env(safe-area-inset-bottom)); }
 
-
-/* ===== QR chip on the cover ===== */
-.qr-chip {
-    position: absolute;
-    top: 14px;
-    left: 14px;
-    z-index: 5;
-    display: block;
-    width: 86px;
-    padding: 7px 7px 5px;
-    background: var(--paper);
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    text-align: center;
-    text-decoration: none;
-    box-shadow: 0 4px 14px rgba(15, 44, 79, .10);
-}
-.qr-chip img { display: block; width: 70px; height: 70px; border-radius: 6px; }
-.head { padding-left: 100px; }
-.qr-chip span { display: block; margin-top: 4px; font-size: 9.5px; color: var(--ink-70); }
-@media (max-width: 360px) {
-    .qr-chip { width: 74px; padding: 6px 6px 4px; }
-    .qr-chip img { width: 60px; height: 60px; }
-    .qr-chip span { font-size: 8.5px; }
-    .head { padding-left: 86px; }
-}
+.screen { gap: 16px; }
+.brand .name { font-weight: 700; }
+.sub { margin-top: 5px; font-size: 14px; }
+.fields { gap: 12px; }
+.field label { font-size: 13px; }
+.field-pair .box { margin-block-start: auto; }
+.field .box { padding-inline: 10px; }
+[aria-invalid="true"] { color: #a12424 !important; }
+.contact { margin-top: auto; display: grid; gap: 7px; }
+.contacts-number { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cta svg { flex: 0 0 auto; }
+.cta { flex-wrap: wrap; }
+.cta:focus-visible, summary:focus-visible, .qr-chip:focus-visible { outline: 2px solid var(--navy); outline-offset: 3px; }
+.note { color: var(--ink-70); font-size: 12px; }
+.results .k { min-width: 0; flex: 0 1 auto; }
+.results .v { font-size: clamp(15px, 4vw, 21px); letter-spacing: 0; min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+.results .row.main .v { font-size: clamp(18px, 5vw, 28px); }
+.results .hint { margin: 3px 0 0; }
+.optional { padding: 12px; border: 1px solid var(--line); background: rgba(255,253,248,.6); border-radius: 14px; }
+.optional summary { cursor: pointer; min-height: 28px; font-weight: 700; font-size: 14px; }
+.optional p { margin: 5px 0 0; color: var(--ink-70); font-size: 12px; }
+.optional .fields { margin-top: 10px; }
+.optional .results { margin-top: 10px; }
+.privacy { font-size: 12px; text-align: center; margin: 0; color: var(--ink-70); }
+.cover { display: grid; grid-template-columns: minmax(0,1fr) 68px; column-gap: 10px; align-items: start; }
+.cover .brand { grid-column: 1; margin-bottom: 9px; }
+.cover .head { grid-column: 1; }
+.qr-chip { grid-column: 2; grid-row: 1/3; padding: 4px; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; text-align: center; text-decoration: none; }
+.qr-chip img { display: block; width: 100%; height: auto; border-radius: 5px; }
+.qr-chip span { display: block; font-size: 9px; font-weight: 700; color: var(--navy); }
     </style>
 </head>
 <body>
-<a class="qr-chip" href="../links/" aria-label="كل حسابات ذا كونسلتنت — امسح الكود">
-    <img src="../links/qr-links.png" width="70" height="70" alt="كود QR لكل حسابات ذا كونسلتنت" />
-    <span>امسح الكود</span>
-</a>
-
-    <main class="screen">
+<main class="screen">
+    <div class="cover">
         <div class="brand">
             <img class="mark" src="./logo-mark.png" width="30" height="30" alt="" />
             <span class="name">المستشار</span>
         </div>
-
         <div class="head">
-            <h1>قسطك قبل ما تكلم</h1>
-            <p class="sub">سعر الوحدة والمقدم والصيانة وعدد السنين، والباقي علينا.</p>
+            <h1>حاسبة العقارات</h1>
+            <p class="sub">احسب قسطك وتكلفة المتر قبل ما تقرر.</p>
         </div>
-
-        <div class="fields">
-            <div class="field">
-                <label for="price">سعر الوحدة</label>
-                <div class="box">
-                    <input id="price" type="text" inputmode="decimal" dir="ltr" autocomplete="off"
-                           placeholder="2,000,000" aria-describedby="price-hint" />
-                    <span class="unit">ج.م</span>
-                </div>
-                <span id="price-hint" hidden>سعر الوحدة بالجنيه</span>
-            </div>
-
-            <div class="field-pair">
-                <div class="field">
-                    <label for="down">المقدم</label>
-                    <div class="box">
-                        <input id="down" type="text" inputmode="decimal" dir="ltr" autocomplete="off"
-                               placeholder="10" value="10" />
-                        <span class="unit">٪</span>
-                    </div>
-                </div>
-                <div class="field">
-                    <label for="maint">الصيانة</label>
-                    <div class="box">
-                        <input id="maint" type="text" inputmode="decimal" dir="ltr" autocomplete="off"
-                               placeholder="10" value="10" />
-                        <span class="unit">٪</span>
-                    </div>
-                </div>
-            </div>
-
-            <div class="field">
-                <label for="years">عدد السنين</label>
-                <div class="box">
-                    <input id="years" type="text" inputmode="decimal" dir="ltr" autocomplete="off"
-                           placeholder="7" value="7" />
-                    <span class="unit">سنة</span>
-                </div>
-            </div>
-        </div>
-
-        <section class="results" aria-live="polite">
-            <div class="row">
-                <span class="k">المقدم</span>
-                <span class="v" id="out-down">—</span>
-            </div>
-            <div class="row">
-                <span class="k">الصيانة</span>
-                <span class="v" id="out-maint">—</span>
-            </div>
-            <div class="row main">
-                <span class="k">القسط الشهري</span>
-                <span class="v" id="out-month">—</span>
-            </div>
-            <div class="row">
-                <span class="k">إجمالي المدفوع<span class="ksub">سعر الوحدة + الصيانة</span></span>
-                <span class="v" id="out-total">—</span>
-            </div>
-            <p class="est">تقديري، من غير فوايد ولا رسوم</p>
-            <p class="hint" id="results-hint">اكتب سعر الوحدة ونسبة المقدم</p>
-        </section>
-
-        <a class="cta off" id="cta" href="https://wa.me/201284974848" target="_blank" rel="noopener" aria-disabled="true">
-            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2c-5.46 0-9.9 4.44-9.9 9.9 0 1.75.46 3.45 1.32 4.95L2 22l5.3-1.39a9.86 9.86 0 0 0 4.74 1.21h.01c5.46 0 9.9-4.44 9.9-9.9 0-2.65-1.03-5.14-2.9-7.01A9.82 9.82 0 0 0 12.04 2zm0 18.02h-.01a8.2 8.2 0 0 1-4.18-1.15l-.3-.18-3.11.82.83-3.04-.2-.31a8.18 8.18 0 0 1-1.26-4.36c0-4.54 3.7-8.24 8.24-8.24 2.2 0 4.27.86 5.82 2.42a8.18 8.18 0 0 1 2.41 5.83c0 4.54-3.7 8.23-8.24 8.23zm4.52-6.16c-.25-.12-1.47-.72-1.69-.81-.23-.08-.39-.12-.56.13-.17.25-.64.81-.79.97-.14.17-.29.19-.54.06-.25-.12-1.05-.39-2-1.23-.74-.66-1.24-1.47-1.38-1.72-.15-.25-.02-.38.11-.51.11-.11.25-.29.37-.43.13-.15.17-.25.25-.41.08-.17.04-.31-.02-.43-.06-.12-.56-1.35-.77-1.85-.2-.48-.41-.42-.56-.43h-.48c-.17 0-.43.06-.66.31-.23.25-.87.85-.87 2.07 0 1.22.89 2.4 1.01 2.57.12.17 1.75 2.67 4.23 3.74.59.26 1.05.41 1.41.52.59.19 1.13.16 1.56.1.48-.07 1.47-.6 1.68-1.18.21-.58.21-1.07.14-1.18-.06-.1-.23-.16-.48-.28z"/></svg>
-            خطتك على واتساب، والمستشار بيرد عليك
+        <a class="qr-chip" href="../links/" aria-label="كل حسابات ذا كونسلتنت">
+            <img src="../links/qr-links.png" width="70" height="70" alt="" /><span>حساباتنا</span>
         </a>
-
-        <p class="note">الأرقام تقديرية ومن غير فوايد، والسعر النهائي وخطة السداد بتحددها الشركة المطوّرة.
-            <button type="button" class="cookie-link" id="cookie-settings">إعدادات الكوكيز</button>
-        </p>
-        <div class="spacer"></div>
-
-    </main>
-
-    <div class="cookie" id="cookie" role="dialog" aria-live="polite" aria-label="موافقة الكوكيز" hidden>
-        <p class="cookie-txt">بنستخدم كوكيز جوجل أناليتكس عشان نعرف إيه اللي بيفيد الناس في الصفحة. تحب نفعّلها؟</p>
-        <div class="cookie-btns">
-            <button type="button" class="cookie-yes" id="cookie-yes">موافق</button>
-            <button type="button" class="cookie-no" id="cookie-no">لا شكراً</button>
+    </div>
+    <div class="fields">
+            <div class="field"><label for="price">سعر الوحدة</label>
+                <div class="box"><input id="price" type="text" inputmode="decimal" dir="ltr" autocomplete="off" maxlength="26" spellcheck="false" /> <span class="unit">ج.م</span></div>
+            </div>
+        <div class="field-pair">
+            <div class="field"><label for="down">المقدم</label>
+                <div class="box"><input id="down" type="text" inputmode="decimal" dir="ltr" autocomplete="off" maxlength="26" spellcheck="false" /> <span class="unit">٪</span></div>
+            </div>
+            <div class="field"><label for="maint">الصيانة (اختياري)</label>
+                <div class="box"><input id="maint" type="text" inputmode="decimal" dir="ltr" autocomplete="off" maxlength="26" spellcheck="false" /> <span class="unit">٪</span></div>
+            </div>
+        </div>
+        <div class="field-pair">
+            <div class="field"><label for="years">مدة السداد: سنين</label>
+                <div class="box"><input id="years" type="text" inputmode="decimal" dir="ltr" autocomplete="off" maxlength="26" spellcheck="false" /> <span class="unit">سنة</span></div>
+            </div>
+            <div class="field"><label for="months">وشهور إضافية</label>
+                <div class="box"><input id="months" type="text" inputmode="decimal" dir="ltr" autocomplete="off" maxlength="26" spellcheck="false" /> <span class="unit">شهر</span></div>
+            </div>
+        </div>
+        <div class="field-pair">
+            <div class="field"><label for="size">المساحة الصافية (اختياري)</label>
+                <div class="box"><input id="size" type="text" inputmode="decimal" dir="ltr" autocomplete="off" maxlength="26" spellcheck="false" /> <span class="unit">م²</span></div>
+            </div>
+            <div class="field"><label for="fees">رسوم إضافية (اختياري)</label>
+                <div class="box"><input id="fees" type="text" inputmode="decimal" dir="ltr" autocomplete="off" maxlength="26" spellcheck="false" /> <span class="unit">ج.م</span></div>
+            </div>
         </div>
     </div>
-
-    <script>
-(function () {
+    <section class="results" aria-label="نتائج خطة السداد" aria-live="polite">
+        <div class="row"><span class="k">المقدم</span><bdi class="v" dir="ltr" id="out-down">–</bdi></div>
+        <div class="row"><span class="k">الصيانة</span><bdi class="v" dir="ltr" id="out-maint">–</bdi></div>
+        <div class="row"><span class="k">عدد الأقساط</span><bdi class="v" dir="ltr" id="out-count">–</bdi></div>
+        <div class="row main"><span class="k">متوسط القسط الشهري</span><bdi class="v" dir="ltr" id="out-month">–</bdi></div>
+        <div class="row"><span class="k">إجمالي المدفوع</span><bdi class="v" dir="ltr" id="out-total">–</bdi></div>
+        <div class="row"><span class="k">التكلفة للمتر الصافي</span><bdi class="v" dir="ltr" id="out-meter">–</bdi></div>
+        <p class="hint" id="results-hint"></p>
+        <p class="est">تقدير لأقساط شهرية من غير فوايد. الصيانة والرسوم خارج القسط.</p>
+    </section>
+    <details class="optional" id="investment">
+        <summary>العائد على الاستثمار (ROI)</summary>
+        <p>اكتب صافي سعر البيع بعد مصاريفه، وصافي الإيجار على مدار فترة التملك بعد مصاريف التشغيل. الأرقام تقديرية، والعائد على كامل الفترة، مش سنوي.</p>
+        <div class="fields">
+            <div class="field"><label for="sale">صافي سعر البيع المتوقع</label>
+                <div class="box"><input id="sale" type="text" inputmode="decimal" dir="ltr" autocomplete="off" maxlength="26" spellcheck="false" /> <span class="unit">ج.م</span></div>
+            </div>
+            <div class="field"><label for="rent">إجمالي صافي الإيجار (اختياري)</label>
+                <div class="box"><input id="rent" type="text" inputmode="text" dir="ltr" autocomplete="off" maxlength="26" spellcheck="false" /> <span class="unit">ج.م</span></div>
+            </div>
+        </div>
+        <section class="results" aria-label="نتائج الاستثمار" aria-live="polite">
+        <div class="row"><span class="k">الربح أو الخسارة</span><bdi class="v" dir="ltr" id="out-profit">–</bdi></div>
+        <div class="row"><span class="k">العائد على الاستثمار</span><bdi class="v" dir="ltr" id="out-roi">–</bdi></div>
+            <p class="hint" id="roi-hint"></p>
+        </section>
+    </details>
+    <p class="note">الحسبة للمقارنة، مش عرض سعر. راجع جدول السداد والرسوم الفعلية مع المطوّر.</p>
+    <footer class="contact">
+        <a class="cta" href="https://wa.me/201284974848?text=%D8%A3%D9%87%D9%84%D8%A7%D9%8B%D8%8C+%D9%85%D8%AD%D8%AA%D8%A7%D8%AC+%D8%A7%D8%B3%D8%AA%D8%B4%D8%A7%D8%B1%D8%A9+%D8%B9%D9%82%D8%A7%D8%B1%D9%8A%D8%A9.+%5BCALC%5D" target="_blank" rel="noopener noreferrer" aria-label="تواصل على واتساب 01284974848">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 8.4 8.4 0 0 1-4-.99L4 20l1-4.5a8.5 8.5 0 1 1 16-4Z"/><path d="M9.5 8.1c-.6.2-1.1.8-1 1.7.2 2 2.8 4.6 4.8 5.1.9.2 1.9-.2 2.4-.9l-2-1.4-.8.7a6 6 0 0 1-2.3-2.3l.6-.8Z"/></svg>
+            <span>كلّم المستشار على واتساب</span><bdi class="contacts-number" dir="ltr">01284974848</bdi>
+        </a>
+        <p class="privacy">الأرقام بتفضل عندك. زر واتساب بيفتح رسالة عامة من غير تفاصيل الحسبة.</p>
+    </footer>
+</main>
+<script>
+(() => {
     'use strict';
-
-    var WHATSAPP_NUMBER = '201284974848';
-    var DEFAULT_YEARS = 7;
-
-    var priceEl = document.getElementById('price');
-    var downEl = document.getElementById('down');
-    var maintEl = document.getElementById('maint');
-    var yearsEl = document.getElementById('years');
-    var downOut = document.getElementById('out-down');
-    var maintOut = document.getElementById('out-maint');
-    var monthOut = document.getElementById('out-month');
-    var totalOut = document.getElementById('out-total');
-    var hintEl = document.getElementById('results-hint');
-    var cta = document.getElementById('cta');
-
-    function toNumber(value) {
-        if (typeof value !== 'string') return NaN;
-        var cleaned = value.replace(/[\u0660-\u0669]/g, function (d) {
-            return String.fromCharCode(d.charCodeAt(0) - 0x0660 + 48);
-        }).replace(/[^\d.]/g, '');
-        if (!cleaned) return NaN;
-        var n = parseFloat(cleaned);
-        return isFinite(n) ? n : NaN;
-    }
-
-    function money(n) {
-        return Math.round(n).toLocaleString('en-US');
-    }
-
-    function readState() {
-        var price = toNumber(priceEl.value);
-        var downPct = toNumber(downEl.value);
-        var maintPct = toNumber(maintEl.value);
-        var years = toNumber(yearsEl.value);
-
-        var hasPrice = isFinite(price) && price > 0;
-        var hasDown = isFinite(downPct) && downPct >= 0 && downPct <= 100;
-        var useMaint = isFinite(maintPct) && maintPct > 0 ? maintPct : 0;
-        var useYears = isFinite(years) && years > 0 ? Math.min(years, 40) : DEFAULT_YEARS;
-
-        var months = Math.round(useYears * 12);
-        var downAmount = hasPrice && hasDown ? price * downPct / 100 : NaN;
-        var maintAmount = hasPrice ? price * useMaint / 100 : NaN;
-        var monthly = hasPrice && hasDown && months > 0 ? (price - downAmount) / months : NaN;
-        var total = hasPrice ? price + maintAmount : NaN;
-
-        return {
-            ready: hasPrice && hasDown,
-            price: price,
-            downPct: downPct,
-            years: useYears,
-            yearsGiven: isFinite(years) && years > 0,
-            months: months,
-            downAmount: downAmount,
-            maintPct: useMaint,
-            maintAmount: maintAmount,
-            monthly: monthly,
-            total: total
-        };
-    }
-
-    function message(s) {
-        return 'عايز أعرف أكتر عن وحدة بـ ' + money(s.price) + ' ج.م، ' +
-            'مقدم ' + (Math.round(s.downPct * 10) / 10) + '٪، ' +
-            'على ' + (Math.round(s.years * 10) / 10) + ' سنة، ' +
-            'والقسط حوالي ' + money(s.monthly) + ' ج.م في الشهر.';
-    }
-
+    const get = id => document.getElementById(id);
+    const names = ['price','down','maint','years','months','size','fees','sale','rent'];
+    const fmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+    const localeDigits = d => String(d.charCodeAt(0) - (d.charCodeAt(0) >= 0x6f0 ? 0x6f0 : 0x660));
+    const toNumber = input => {
+        const t = input.trim().replace(/[٠-٩۰-۹]/g,localeDigits).replace(/٫/g,'.').replace(/[٬،]/g,',').replace(/−/g,'-');
+        if (!( /^-?(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{0,2})?|\.\d{1,2})$/ ).test(t)) return NaN;
+        return Number(t.replace(/,/g,''));
+    };
+    const percentCents = (cents,rate) => Number((BigInt(cents)*BigInt(Math.round(rate*100))+5000n)/10000n);
+    const put = (id,n,unit) => {
+        get('out-'+id).textContent = n === null ? '–' : fmt.format(n === 0 ? 0 : n) + (unit ? ' '+unit : '');
+    };
     function render() {
-        var s = readState();
-        // No button and no message unless every figure is a real number and the term is at least one month.
-        var sound = s.ready && s.months > 0 &&
-            isFinite(s.downAmount) && isFinite(s.maintAmount) &&
-            isFinite(s.monthly) && isFinite(s.total);
-
-        if (s.ready) {
-            downOut.innerHTML = money(s.downAmount) + ' <span class="cur">ج.م</span>';
-            maintOut.innerHTML = money(s.maintAmount) + ' <span class="cur">ج.م</span>';
-            totalOut.innerHTML = money(s.total) + ' <span class="cur">ج.م</span>';
-        } else {
-            downOut.innerHTML = '—';
-            maintOut.innerHTML = '—';
-            totalOut.innerHTML = '—';
+        names.forEach(id => get(id).removeAttribute('aria-invalid'));
+        const issues = [];
+        const investmentIssues = [];
+        function read(id,{empty=null,min=0,max=1e12,whole=false,required=false,issue,group=issues}={}) {
+            const el=get(id);
+            if (!el.value.trim() && !required) return empty;
+            const value=toNumber(el.value);
+            if (!Number.isFinite(value) || value<min || value>max || (whole && !Number.isInteger(value))) {
+                if (el.value.trim()) el.setAttribute('aria-invalid','true');
+                group.push(issue);
+                return null;
+            }
+            return value;
         }
-
-        if (sound) {
-            monthOut.innerHTML = money(s.monthly) + ' <span class="cur">ج.م</span>';
-            hintEl.textContent = 'على ' + s.months + ' شهر' + (s.yearsGiven ? '' : ' (افتراضي ' + DEFAULT_YEARS + ' سنين)');
-            cta.classList.remove('off');
-            cta.setAttribute('aria-disabled', 'false');
-            cta.href = 'https://wa.me/' + WHATSAPP_NUMBER + '?text=' + encodeURIComponent(message(s));
-        } else {
-            monthOut.innerHTML = '—';
-            hintEl.textContent = s.ready
-                ? 'لازم شهر واحد على الأقل، زوّد عدد السنين'
-                : 'اكتب سعر الوحدة ونسبة المقدم';
-            cta.classList.add('off');
-            cta.setAttribute('aria-disabled', 'true');
-            cta.href = 'https://wa.me/' + WHATSAPP_NUMBER;
-        }
+        const price=read('price',{required:true,min:0.01,issue:'اكتب سعر وحدة أكبر من صفر.'});
+        const down=read('down',{required:true,max:100,issue:'اكتب نسبة مقدم من ٠ لـ١٠٠٪.'});
+        const maint=read('maint',{empty:0,max:100,issue:'نسبة الصيانة لازم تكون من ٠ لـ١٠٠٪.'});
+        const years=read('years',{empty:0,max:50,whole:true,issue:'اكتب عدد السنين صحيح من ٠ لـ٥٠.'});
+        const months=read('months',{empty:0,max:11,whole:true,issue:'اكتب الشهور الإضافية من ٠ لـ١١.'});
+        const size=read('size',{min:0.01,issue:'المساحة الصافية لازم تكون أكبر من صفر.'});
+        const fees=read('fees',{empty:0,issue:'اكتب الرسوم بالجنيه من غير علامة سالب.'});
+        const planCostReady=price!==null && maint!==null && fees!==null;
+        const priceCents=price===null ? null : Math.round(price*100);
+        const downCents=price===null || down===null ? null : percentCents(priceCents,down);
+        const maintCents=price===null || maint===null ? null : percentCents(priceCents,maint);
+        const totalCents=planCostReady ? priceCents+maintCents+Math.round(fees*100) : null;
+        const monthsEntered=years===null || months===null ? null : years*12+months;
+        let count=null;
+        if (down!==null && monthsEntered!==null && monthsEntered<=600) {
+            if (priceCents!==null && downCents===priceCents) count=0;
+            else if (monthsEntered>0) count=monthsEntered;
+            else issues.push('حدد مدة السداد: شهر واحد على الأقل لو فيه باقي أقساط.');
+        } else if (monthsEntered!==null && monthsEntered>600) issues.push('أقصى مدة سداد ٥٠ سنة.');
+        const payment=downCents===null || count===null ? null : count===0 ? 0 : (priceCents-downCents)/count/100;
+        put('down',downCents===null?null:downCents/100,'ج.م');
+        put('maint',maintCents===null?null:maintCents/100,'ج.م');
+        put('count',price===null?null:count,'');
+        put('month',payment,'ج.م');
+        put('total',totalCents===null?null:totalCents/100,'ج.م');
+        put('meter',totalCents===null || size===null?null:totalCents/100/size,'ج.م/م²');
+        get('results-hint').textContent=issues[0] || (count===0 ? 'مفيش مبلغ متبقي للتقسيط.' : '');
+        const sale=read('sale',{required:true,issue:'اكتب صافي سعر البيع المتوقع.',group:investmentIssues});
+        const rent=read('rent',{empty:0,min:-1e12,issue:'اكتب صافي الإيجار بالجنيه.',group:investmentIssues});
+        const profitCents=totalCents===null || sale===null || rent===null ? null : Math.round(sale*100)+Math.round(rent*100)-totalCents;
+        put('profit',profitCents===null?null:profitCents/100,'ج.م');
+        put('roi',profitCents===null?null:profitCents/totalCents*100,'٪');
+        get('roi-hint').textContent=totalCents===null?'كمّل سعر الوحدة وأي رسوم فوق الأول.':investmentIssues[0] || 'العائد = الربح أو الخسارة ÷ إجمالي تكلفة الشراء.';
     }
-
-    // Thousand separators while typing, with the caret kept where he is typing.
-    function formatPriceInput() {
-        var raw = priceEl.value;
-        var caret = priceEl.selectionStart == null ? raw.length : priceEl.selectionStart;
-        var digitsBefore = (raw.slice(0, caret).match(/\d/g) || []).length;
-        var cleaned = raw.replace(/[^\d.]/g, '');
-        var parts = cleaned.split('.');
-        var intPart = parts[0].replace(/^0+(?=\d)/, '');
-        var hasDot = parts.length > 1;
-        var decPart = hasDot ? parts.slice(1).join('') : '';
-        var intFmt = intPart === '' ? '' : Number(intPart).toLocaleString('en-US');
-        var out = intFmt + (hasDot ? '.' + decPart : '');
-        if (out === raw) return;
-        priceEl.value = out;
-        var pos = 0;
-        var seen = 0;
-        while (pos < out.length && seen < digitsBefore) {
-            if (/\d/.test(out[pos])) seen++;
-            pos++;
-        }
-        try { priceEl.setSelectionRange(pos, pos); } catch (e) {}
-    }
-
-    priceEl.addEventListener('input', function () {
-        formatPriceInput();
+    names.forEach(id => get(id).addEventListener('input', render));
+    window.addEventListener('pageshow', event => {
+        if (event.persisted) names.forEach(id => { get(id).value = ''; });
         render();
     });
-
-    [downEl, maintEl, yearsEl].forEach(function (el) {
-        el.addEventListener('input', render);
-        el.addEventListener('change', render);
-    });
-
+    if ('serviceWorker' in navigator) window.addEventListener('load',() => navigator.serviceWorker.register('./sw.js').catch(() => {}));
     render();
 })();
-
-    </script>
-    <script>
-(function () {
-    'use strict';
-
-    var GA_ID = 'G-9ZWGR3DTHG';
-    var CONSENT_KEY = 'qest-analytics-consent';
-
-    var banner = document.getElementById('cookie');
-    var yesBtn = document.getElementById('cookie-yes');
-    var noBtn = document.getElementById('cookie-no');
-    var settingsBtn = document.getElementById('cookie-settings');
-    var gaLoaded = false;
-
-    function readChoice() {
-        try { return localStorage.getItem(CONSENT_KEY); } catch (e) { return null; }
-    }
-
-    function saveChoice(value) {
-        try { localStorage.setItem(CONSENT_KEY, value); } catch (e) {}
-    }
-
-    function showBanner() {
-        if (!banner) return;
-        banner.hidden = false;
-        document.body.classList.add('cb-open');
-    }
-
-    function hideBanner() {
-        if (!banner) return;
-        banner.hidden = true;
-        document.body.classList.remove('cb-open');
-    }
-
-    function loadAnalytics() {
-        if (gaLoaded) return;
-        gaLoaded = true;
-        window.dataLayer = window.dataLayer || [];
-        window.gtag = function () { window.dataLayer.push(arguments); };
-        window.gtag('js', new Date());
-        window.gtag('config', GA_ID);
-        var s = document.createElement('script');
-        s.async = true;
-        s.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA_ID;
-        document.head.appendChild(s);
-    }
-
-    if (yesBtn) yesBtn.addEventListener('click', function () {
-        saveChoice('granted');
-        hideBanner();
-        loadAnalytics();
-    });
-
-    if (noBtn) noBtn.addEventListener('click', function () {
-        saveChoice('denied');
-        hideBanner();
-    });
-
-    if (settingsBtn) settingsBtn.addEventListener('click', function (e) {
-        e.preventDefault();
-        showBanner();
-    });
-
-    var choice = readChoice();
-    if (choice === 'granted') {
-        loadAnalytics();
-    } else if (choice !== 'denied') {
-        showBanner();
-    }
-})();
-
-    </script>
-    <script>
-        if ('serviceWorker' in navigator) {
-            window.addEventListener('load', function () {
-                navigator.serviceWorker.register('./sw.js').catch(function () {});
-            });
-        }
-    </script>
+</script>
 </body>
 </html>
