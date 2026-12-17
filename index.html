@@ -27,9 +27,40 @@
         gtag('config', 'G-9ZWGR3DTHG');
     </script>
     <link rel="stylesheet" href="./app.css" />
+    <style>
+        .qr-cta {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            max-width: 520px;
+            margin: 0 auto;
+            padding: 20px 18px calc(28px + env(safe-area-inset-bottom));
+        }
+        .qr-cta a {
+            display: block;
+            padding: 10px;
+            border-radius: 16px;
+            background: #fbf6ec;
+        }
+        .qr-cta img { display: block; width: 148px; height: 148px; border-radius: 8px; }
+        .qr-cta p {
+            margin: 0;
+            font: 400 12px/1.5 system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+            color: rgba(251, 246, 236, .72);
+            text-align: center;
+        }
+    </style>
 </head>
 <body>
     <div id="root"><div id="boot">…</div></div>
+    <div class="qr-cta">
+        <a href="./links/" aria-label="كل حسابات المستشار">
+            <img src="./links/qr-links.png" width="148" height="148" loading="lazy"
+                 alt="كود QR بيوصل لكل حسابات المستشار" />
+        </a>
+        <p>امسح الكود وكل حساباتنا في مكان واحد</p>
+    </div>
     <script type="module" src="./app.js"></script>
 </body>
 </html>
