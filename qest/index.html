@@ -305,37 +305,37 @@ h1 {
 body.cb-open .screen { padding-bottom: calc(190px + env(safe-area-inset-bottom)); }
 
 
-/* ===== QR to the links page ===== */
-.qr-cta {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 9px;
-    margin-top: 8px;
-}
-.qr-cta a {
+/* ===== QR chip on the cover ===== */
+.qr-chip {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    z-index: 5;
     display: block;
-    padding: 10px;
-    border-radius: 16px;
+    width: 100px;
+    padding: 8px 8px 6px;
     background: var(--paper);
     border: 1px solid var(--line);
-    box-shadow: 0 6px 18px rgba(15, 44, 79, .07);
-}
-.qr-cta img {
-    display: block;
-    width: 148px;
-    height: 148px;
-    border-radius: 8px;
-}
-.qr-cta p {
-    margin: 0;
-    font-size: 12px;
-    color: var(--ink-70);
+    border-radius: 14px;
     text-align: center;
+    text-decoration: none;
+    box-shadow: 0 4px 14px rgba(15, 44, 79, .10);
+}
+.qr-chip img { display: block; width: 84px; height: 84px; border-radius: 6px; }
+.sub { padding-left: 104px; }
+.qr-chip span { display: block; margin-top: 4px; font-size: 9.5px; color: var(--ink-70); }
+@media (max-width: 360px) {
+    .qr-chip { width: 88px; padding: 6px 6px 5px; }
+    .qr-chip img { width: 76px; height: 76px; }
 }
     </style>
 </head>
 <body>
+<a class="qr-chip" href="../links/" aria-label="كل حسابات ذا كونسلتنت — امسح الكود">
+    <img src="../links/qr-links.png" width="84" height="84" alt="كود QR لكل حسابات ذا كونسلتنت" />
+    <span>امسح الكود</span>
+</a>
+
     <main class="screen">
         <div class="brand">
             <img class="mark" src="./logo-mark.png" width="30" height="30" alt="" />
@@ -418,13 +418,6 @@ body.cb-open .screen { padding-bottom: calc(190px + env(safe-area-inset-bottom))
         </p>
         <div class="spacer"></div>
 
-        <div class="qr-cta">
-            <a href="../links/" aria-label="كل حسابات المستشار">
-                <img src="../links/qr-links.png" width="148" height="148" loading="lazy"
-                     alt="كود QR بيوصل لكل حسابات المستشار" />
-            </a>
-            <p>امسح الكود وكل حساباتنا في مكان واحد</p>
-        </div>
     </main>
 
     <div class="cookie" id="cookie" role="dialog" aria-live="polite" aria-label="موافقة الكوكيز" hidden>
