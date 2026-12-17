@@ -81,16 +81,10 @@ body {
     gap: 9px;
 }
 .brand .mark {
-    width: 27px;
-    height: 27px;
-    border-radius: 9px;
-    background: var(--gold);
-    display: grid;
-    place-items: center;
-    font-family: 'Melange', 'Aime', sans-serif;
-    font-weight: 500;
-    font-size: 17px;
-    color: var(--navy);
+    width: 30px;
+    height: 30px;
+    flex: 0 0 auto;
+    display: block;
 }
 .brand .name {
     font-family: 'Melange', 'Aime', sans-serif;
@@ -311,7 +305,7 @@ body.cb-open .screen { padding-bottom: calc(190px + env(safe-area-inset-bottom))
 <body>
     <main class="screen">
         <div class="brand">
-            <span class="mark" aria-hidden="true">م</span>
+            <img class="mark" src="./logo-mark.png" width="30" height="30" alt="" />
             <span class="name">المستشار</span>
         </div>
 
@@ -473,22 +467,32 @@ body.cb-open .screen { padding-bottom: calc(190px + env(safe-area-inset-bottom))
 
     function render() {
         var s = readState();
+        // No button and no message unless every figure is a real number and the term is at least one month.
+        var sound = s.ready && s.months > 0 &&
+            isFinite(s.downAmount) && isFinite(s.maintAmount) &&
+            isFinite(s.monthly) && isFinite(s.total);
 
         if (s.ready) {
             downOut.innerHTML = money(s.downAmount) + ' <span class="cur">ج.م</span>';
             maintOut.innerHTML = money(s.maintAmount) + ' <span class="cur">ج.م</span>';
-            monthOut.innerHTML = money(s.monthly) + ' <span class="cur">ج.م</span>';
             totalOut.innerHTML = money(s.total) + ' <span class="cur">ج.م</span>';
+        } else {
+            downOut.innerHTML = '—';
+            maintOut.innerHTML = '—';
+            totalOut.innerHTML = '—';
+        }
+
+        if (sound) {
+            monthOut.innerHTML = money(s.monthly) + ' <span class="cur">ج.م</span>';
             hintEl.textContent = 'على ' + s.months + ' شهر' + (s.yearsGiven ? '' : ' (افتراضي ' + DEFAULT_YEARS + ' سنين)');
             cta.classList.remove('off');
             cta.setAttribute('aria-disabled', 'false');
             cta.href = 'https://wa.me/' + WHATSAPP_NUMBER + '?text=' + encodeURIComponent(message(s));
         } else {
-            downOut.innerHTML = '—';
-            maintOut.innerHTML = '—';
             monthOut.innerHTML = '—';
-            totalOut.innerHTML = '—';
-            hintEl.textContent = 'اكتب سعر الوحدة ونسبة المقدم';
+            hintEl.textContent = s.ready
+                ? 'لازم شهر واحد على الأقل، زوّد عدد السنين'
+                : 'اكتب سعر الوحدة ونسبة المقدم';
             cta.classList.add('off');
             cta.setAttribute('aria-disabled', 'true');
             cta.href = 'https://wa.me/' + WHATSAPP_NUMBER;
