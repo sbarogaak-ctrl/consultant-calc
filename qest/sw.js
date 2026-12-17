@@ -1,4 +1,4 @@
-const CACHE = 'qest-1';
+const CACHE = 'qest-2';
 const ASSETS = [
     './',
     './index.html',
@@ -7,7 +7,8 @@ const ASSETS = [
     './icon-512.png',
     './maskable-192.png',
     './maskable-512.png',
-    './apple-touch-icon.png'
+    './apple-touch-icon.png',
+    './logo-mark.png'
 ];
 
 self.addEventListener('install', (event) => {
