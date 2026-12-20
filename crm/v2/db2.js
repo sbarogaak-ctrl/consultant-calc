@@ -86,6 +86,12 @@
     return flushing;
   }
 
+  /* سحب كامل: بيتنادى عند الدخول — بيمسح الـ cursor عشان يجيب كل حاجة */
+  function fullPull() {
+    try { localStorage.removeItem(CFG.cursorKey); } catch (e) {}
+    return pull();
+  }
+
   /* سحب: من آخر cursor */
   function pull() {
     if (!configured() || !token()) return Promise.resolve(null);
@@ -107,7 +113,7 @@
     configure: function (endpoint) { CFG.endpoint = endpoint; },
     configured: configured,
     login: login, logout: logout, user: user, token: token,
-    enqueue: enqueue, flush: flush, pull: pull, sync: sync,
+    enqueue: enqueue, flush: flush, pull: pull, fullPull: fullPull, sync: sync,
     pendingCount: pendingCount, newId: newId
   };
 })(window);
