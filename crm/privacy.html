@@ -23,76 +23,166 @@
         .pp strong{color:var(--cream)}
         .pp .back{display:inline-flex;align-items:center;gap:6px;margin-top:16px;height:42px;padding:0 14px;border-radius:12px;border:1px solid var(--line-2);background:var(--navy-800);color:var(--cream);text-decoration:none;font-size:12.5px;font-weight:600}
         .pp .mail{direction:ltr;display:inline-block;unicode-bidi:isolate}
+        .pp-head{display:flex;align-items:center;gap:10px}
+        .pp-head .icon-btn{margin-inline-start:auto;font-family:var(--f-num);font-size:12px;font-weight:700}
+        html[lang="ar"] .lang-en{display:none}
+        html[lang="en"] .lang-ar{display:none}
     </style>
+    <script>
+        try { if (localStorage.getItem('crm.lang') === 'en') { document.documentElement.lang = 'en'; document.documentElement.dir = 'ltr'; } } catch (e) {}
+    </script>
 </head>
 <body>
     <main class="app pp">
-        <header class="app-header" style="padding:16px 0 6px">
+        <header class="app-header pp-head" style="padding:16px 0 6px">
             <img class="app-logo" src="./icons/icon-192.png" alt="المستشار" width="32" height="32" />
             <div class="app-brand">
-                <span class="app-title">المستشار CRM</span>
-                <span class="app-tag">سياسة الخصوصية</span>
+                <span class="app-title">The Consultant CRM</span>
+                <span class="app-tag lang-ar">سياسة الخصوصية</span>
+                <span class="app-tag lang-en">Privacy policy</span>
             </div>
+            <button class="icon-btn" id="langBtn" type="button">EN</button>
         </header>
 
-        <h1>سياسة الخصوصية</h1>
-        <p class="updated">آخر تحديث: 20 ديسمبر 2026</p>
+        <div class="lang-ar">
+            <h1>سياسة الخصوصية</h1>
+            <p class="updated">آخر تحديث: 20 ديسمبر 2026</p>
 
-        <section>
-            <h2>المبدأ</h2>
-            <p>التطبيق ده أداة شغل على جهازك انت. مفيش سيرفر للشركة، ومفيش حساب عندنا، ومفيش أي حاجة بتتبعت لنا. اللي بيدخل التطبيق بيفضل معاك.</p>
-        </section>
+            <section>
+                <h2>المبدأ</h2>
+                <p>التطبيق ده أداة شغل على جهازك انت. مفيش سيرفر للشركة، ومفيش حساب عندنا، ومفيش أي حاجة بتتبعت لنا. اللي بيدخل التطبيق بيفضل معاك.</p>
+            </section>
 
-        <section>
-            <h2>إيه اللي بيتخزن، وفين</h2>
-            <p>كل البيانات دي بتتخزن <strong>على الجهاز نفسه</strong>، جوه متصفحك (IndexedDB)، مش على أي سيرفر:</p>
-            <ul>
-                <li>بيانات العملاء: الاسم، الموبايل، الميزانية، المناطق، النوع، الملاحظات، ومواعيد المتابعة.</li>
-                <li>الوحدات: المشروع، المطور، المنطقة، السعر، المقدم، التقسيط، التسليم.</li>
-                <li>سجل النشاط والعروض اللي اتبعتت.</li>
-                <li>كود فتح التطبيق وكود الاسترجاع — بيتخزنوا <strong>مشفّرين (hash)</strong>، ومفيش حد يقدر يقرأهم، ولا إحنا.</li>
-                <li>نسخة احتياطية تلقائية على نفس الجهاز، عشان تقدر ترجع لتعديل قديم.</li>
-            </ul>
-            <p>لو مسحت بيانات الموقع من المتصفح، كل ده بيتمسح مع بعضه.</p>
-        </section>
+            <section>
+                <h2>إيه اللي بيتخزن، وفين</h2>
+                <p>كل البيانات دي بتتخزن <strong>على الجهاز نفسه</strong>، جوه متصفحك (IndexedDB)، مش على أي سيرفر:</p>
+                <ul>
+                    <li>بيانات العملاء: الاسم، الموبايل، الميزانية، المناطق، النوع، الملاحظات، ومواعيد المتابعة.</li>
+                    <li>الوحدات: المشروع، المطور، المنطقة، السعر، المقدم، التقسيط، التسليم.</li>
+                    <li>سجل النشاط والعروض اللي اتبعتت.</li>
+                    <li>كود فتح التطبيق وكود الاسترجاع — بيتخزنوا <strong>مشفّرين (hash)</strong>، ومفيش حد يقدر يقرأهم، ولا إحنا.</li>
+                    <li>نسخة احتياطية تلقائية على نفس الجهاز، عشان تقدر ترجع لتعديل قديم.</li>
+                </ul>
+                <p>لو مسحت بيانات الموقع من المتصفح، كل ده بيتمسح مع بعضه.</p>
+            </section>
 
-        <section>
-            <h2>لو ربطت جوجل (اختياري)</h2>
-            <p>المزامنة اختيارية ومقفولة لحد ما تسجل دخول بحسابك انت. لما تربط:</p>
-            <ul>
-                <li>بيتكتب <strong>ملف واحد بس</strong> جوه <strong>مساحة التطبيق المخفية</strong> في درايفك (appDataFolder). الملف ده مش بيظهر في ملفاتك ولا في مجلد درايف العادي.</li>
-                <li>الملف ده موجود في حسابك انت بس، والتطبيق مش بيقدر يقراه من غير تسجيل دخولك.</li>
-                <li>مفيش أي بيانات بتتبعت لأي جهة تانية، ومفيش مشاركة مع أي حد.</li>
-                <li>كل جهاز بيربط حسابه هو؛ جهازك مايشوفش بيانات حد تاني، وجهاز حد تاني مايشوفش بياناتك.</li>
-            </ul>
-            <p>لو مش عايز تربط جوجل خالص، التطبيق بيشتغل عادي من غير مزامنة، وفيه تصدير واستيراد ملف على أي مكان تحبه.</p>
-        </section>
+            <section>
+                <h2>لو ربطت جوجل (اختياري)</h2>
+                <p>المزامنة اختيارية ومقفولة لحد ما تسجل دخول بحسابك انت. لما تربط:</p>
+                <ul>
+                    <li>بيتكتب <strong>ملف واحد بس</strong> جوه <strong>مساحة التطبيق المخفية</strong> في درايفك (appDataFolder). الملف ده مش بيظهر في ملفاتك ولا في مجلد درايف العادي.</li>
+                    <li>الملف ده موجود في حسابك انت بس، والتطبيق مش بيقدر يقراه من غير تسجيل دخولك.</li>
+                    <li>مفيش أي بيانات بتتبعت لأي جهة تانية، ومفيش مشاركة مع أي حد.</li>
+                    <li>كل جهاز بيربط حسابه هو؛ جهازك مايشوفش بيانات حد تاني، وجهاز حد تاني مايشوفش بياناتك.</li>
+                </ul>
+                <p>لو مش عايز تربط جوجل خالص، التطبيق بيشتغل عادي من غير مزامنة، وفيه تصدير واستيراد ملف على أي مكان تحبه.</p>
+            </section>
 
-        <section>
-            <h2>مفيش تتبع ولا تحليلات</h2>
-            <p>مفيش أدوات تحليلات، ولا تتبع، ولا إعلانات، ولا كوكيز تسويقية. التطبيق مش بيبعت أي إحصائيات عن استخدامك.</p>
-        </section>
+            <section>
+                <h2>مفيش تتبع ولا تحليلات</h2>
+                <p>مفيش أدوات تحليلات، ولا تتبع، ولا إعلانات، ولا كوكيز تسويقية. التطبيق مش بيبعت أي إحصائيات عن استخدامك.</p>
+            </section>
 
-        <section>
-            <h2>إزاي تمسح بياناتك</h2>
-            <ul>
-                <li><strong>على الجهاز:</strong> من إعدادات التطبيق «امسح كل البيانات»، أو امسح بيانات الموقع من إعدادات المتصفح.</li>
-                <li><strong>على درايف:</strong> لو ربطت جوجل، تقدر تحذف ملف التطبيق من إعدادات حسابك في جوجل (Drive → إدارة بيانات التطبيقات / Manage app data) أو من إعدادات الأمان في حساب جوجل.</li>
-                <li>ولو عايز تفصل الحساب من غير ما تمسح حاجة، فيه زرار «افصل الحساب» في الإعدادات.</li>
-            </ul>
-        </section>
+            <section>
+                <h2>إزاي تمسح بياناتك</h2>
+                <ul>
+                    <li><strong>على الجهاز:</strong> من إعدادات التطبيق «امسح كل البيانات»، أو امسح بيانات الموقع من إعدادات المتصفح.</li>
+                    <li><strong>على درايف:</strong> لو ربطت جوجل، تقدر تحذف ملف التطبيق من إعدادات حسابك في جوجل (Drive → إدارة بيانات التطبيقات / Manage app data) أو من إعدادات الأمان في حساب جوجل.</li>
+                    <li>ولو عايز تفصل الحساب من غير ما تمسح حاجة، فيه زرار «افصل الحساب» في الإعدادات.</li>
+                </ul>
+            </section>
 
-        <section>
-            <h2>حدود الأمان</h2>
-            <p>كود الفتح والبصمة بيمنعوا حد يفتح التطبيق من إيدك، لكنهم مش تشفير للبيانات. أي حد بيفهم في أدوات المتصفح ويقدر يوصل لجهازك مفتوح، يقدر يوصل للبيانات. سيب جهازك مقفول.</p>
-        </section>
+            <section>
+                <h2>حدود الأمان</h2>
+                <p>كود الفتح والبصمة بيمنعوا حد يفتح التطبيق من إيدك، لكنهم مش تشفير للبيانات. أي حد بيفهم في أدوات المتصفح ويقدر يوصل لجهازك مفتوح، يقدر يوصل للبيانات. سيب جهازك مقفول.</p>
+            </section>
 
-        <section>
-            <h2>التواصل</h2>
-            <p>أي سؤال عن الخصوصية أو طلب مسح بيانات: <strong class="mail">theconsultant.page@gmail.com</strong></p>
-        </section>
+            <section>
+                <h2>التواصل</h2>
+                <p>أي سؤال عن الخصوصية أو طلب مسح بيانات: <strong class="mail">theconsultant.page@gmail.com</strong></p>
+            </section>
 
-        <a class="back" href="./">‹ رجوع للتطبيق</a>
+            <a class="back" href="./">‹ رجوع للتطبيق</a>
+        </div>
+
+        <div class="lang-en">
+            <h1>Privacy policy</h1>
+            <p class="updated">Last updated: 20 December 2026</p>
+
+            <section>
+                <h2>The principle</h2>
+                <p>This app is a work tool that lives on your own device. There is no company server, no account with us, and nothing is sent to us. Whatever goes into the app stays with you.</p>
+            </section>
+
+            <section>
+                <h2>What is stored, and where</h2>
+                <p>All of this is stored <strong>on the device itself</strong>, inside your browser (IndexedDB), not on any server:</p>
+                <ul>
+                    <li>Client data: name, mobile, budget, areas, type, notes and follow-up dates.</li>
+                    <li>Units: project, developer, area, price, down payment, instalments, delivery.</li>
+                    <li>The activity log and the offers that were sent.</li>
+                    <li>The app unlock code and the recovery code — both stored <strong>hashed</strong>. Nobody can read them, including us.</li>
+                    <li>An automatic backup on the same device, so you can roll back to an earlier change.</li>
+                </ul>
+                <p>If you clear the site data from the browser, all of it goes with it.</p>
+            </section>
+
+            <section>
+                <h2>If you link Google (optional)</h2>
+                <p>Sync is optional and stays off until you sign in with your own account. When you link:</p>
+                <ul>
+                    <li><strong>A single file</strong> is written inside the <strong>app’s hidden space</strong> in your Drive (appDataFolder). That file never shows in your files or in a normal Drive folder.</li>
+                    <li>That file sits in your account only, and the app cannot read it without your sign-in.</li>
+                    <li>Nothing is sent anywhere else, and nothing is shared with anyone.</li>
+                    <li>Each device links its own account; your device never sees someone else’s data, and their device never sees yours.</li>
+                </ul>
+                <p>If you would rather not link Google at all, the app works without sync, and you can export and import a file wherever you like.</p>
+            </section>
+
+            <section>
+                <h2>No tracking, no analytics</h2>
+                <p>No analytics tools, no tracking, no ads, no marketing cookies. The app sends no usage statistics.</p>
+            </section>
+
+            <section>
+                <h2>How to erase your data</h2>
+                <ul>
+                    <li><strong>On the device:</strong> “Erase all data” in the app settings, or clear the site data from your browser settings.</li>
+                    <li><strong>On Drive:</strong> if you linked Google, you can delete the app file from your Google account settings (Drive → Manage app data) or from your Google security settings.</li>
+                    <li>If you only want to disconnect the account without erasing anything, there is a “Disconnect account” button in the settings.</li>
+                </ul>
+            </section>
+
+            <section>
+                <h2>Security limits</h2>
+                <p>The unlock code and the fingerprint stop someone from opening the app in your hand, but they are not encryption of the data. Anyone who knows their way around browser tools and can reach your unlocked device can reach the data. Keep your device locked.</p>
+            </section>
+
+            <section>
+                <h2>Contact</h2>
+                <p>Any privacy question or a request to erase data: <strong class="mail">theconsultant.page@gmail.com</strong></p>
+            </section>
+
+            <a class="back" href="./">‹ Back to the app</a>
+        </div>
     </main>
+    <script>
+        (function () {
+            var btn = document.getElementById('langBtn');
+            function paint() {
+                var en = document.documentElement.lang === 'en';
+                document.documentElement.dir = en ? 'ltr' : 'rtl';
+                document.title = en ? 'Privacy policy — The Consultant CRM' : 'سياسة الخصوصية — المستشار CRM';
+                if (btn) btn.textContent = en ? 'ع' : 'EN';
+            }
+            paint();
+            if (btn) btn.addEventListener('click', function () {
+                var next = document.documentElement.lang === 'en' ? 'ar' : 'en';
+                document.documentElement.lang = next;
+                try { localStorage.setItem('crm.lang', next); } catch (e) {}
+                paint();
+            });
+        })();
+    </script>
 </body>
 </html>

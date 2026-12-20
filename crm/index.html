@@ -21,6 +21,10 @@
         html, body { margin: 0; background: #07101A; color: #FBF6EC; }
         #boot { display: flex; align-items: center; justify-content: center; min-height: 100vh; min-height: 100dvh; color: #C9A469; font: 400 15px/1.4 system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; }
     </style>
+    <script>
+        /* اللغة المختارة بتتطبق قبل أول رسم، عشان الشاشة متقلبش في وش المستخدم */
+        try { if (localStorage.getItem('crm.lang') === 'en') { document.documentElement.lang = 'en'; document.documentElement.dir = 'ltr'; } } catch (e) {}
+    </script>
     <link rel="stylesheet" href="./crm.css" />
 </head>
 <body>

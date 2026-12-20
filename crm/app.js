@@ -5,6 +5,7 @@
 import * as DB from './db.js';
 import { planCalc, num, isoDate } from '../calc-engine.js';
 import * as SYNC from './sync.js';
+import * as I18N from './i18n.js';
 import {
     AREAS, TYPES, STAGES, UNIT_STATUS, PURPOSES, PAY_METHODS, TOUCH_TYPES,
     typeLabel, stageLabel, parseQuery, filterUnits, norm,
@@ -20,12 +21,7 @@ const pad = (n) => String(n).padStart(2, '0');
 const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 
 function pl(n, one, two, few, many, zero) {
-    const c = Number(n) || 0;
-    if (c === 0) return `مفيش ${zero || many}`;
-    if (c === 1) return one;
-    if (c === 2) return two;
-    if (c >= 3 && c <= 10) return `${c} ${few}`;
-    return `${c} ${many}`;
+    return I18N.plural(n, one, two, few, many, zero);
 }
 
 /* أرقام الموبايل: بنحوّل الأرقام العربي الأول وبعدين نشيل أي حاجة مش رقم.
@@ -52,10 +48,11 @@ const parseISO = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s ||
 const addDays = (iso, n) => { const d = parseISO(iso) || new Date(); d.setDate(d.getDate() + n); return isoDate(d); };
 const addMonthsISO = (iso, n) => { const d = parseISO(iso) || new Date(); d.setMonth(d.getMonth() + n); return isoDate(d); };
 const daysDiff = (a, b) => { const x = parseISO(a), y = parseISO(b); return x && y ? Math.round((x - y) / 86400000) : null; };
-const fmtDate = (iso) => { const d = parseISO(iso); return d ? `${d.getDate()} ${AR_MONTHS[d.getMonth()]} ${d.getFullYear()}` : '—'; };
+const monthName = (i) => (I18N.isEn() ? I18N.MONTHS_EN_SHORT[i] : AR_MONTHS[i]);
+const fmtDate = (iso) => { const d = parseISO(iso); return d ? `${d.getDate()} ${monthName(d.getMonth())} ${d.getFullYear()}` : '—'; };
 const fmtDateTime = (ts) => {
     const d = new Date(Number(ts) || Date.now());
-    return `${d.getDate()} ${AR_MONTHS[d.getMonth()]} ${d.getFullYear()} — ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    return `${d.getDate()} ${monthName(d.getMonth())} ${d.getFullYear()} — ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 const uid = (p) => p + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
@@ -83,13 +80,15 @@ const S = {
 function toast(msg) {
     const t = $('#toast');
     if (!t) return;
-    t.textContent = msg;
+    t.textContent = I18N.tr(msg);
     t.classList.add('show');
     clearTimeout(toast._t);
     toast._t = setTimeout(() => t.classList.remove('show'), 2200);
 }
 
+let OPEN_SHEET = null;
 function openSheet(title, bodyHtml) {
+    OPEN_SHEET = { title, body: bodyHtml };
     const host = $('#sheet-host');
     host.innerHTML = `<div class="sheet-veil" data-act="closeSheet"></div>
       <section class="sheet open" role="dialog" aria-modal="true" aria-label="${esc(title)}">
@@ -98,8 +97,10 @@ function openSheet(title, bodyHtml) {
         <div class="sheet-body">${bodyHtml}</div>
       </section>`;
     document.body.style.overflow = 'hidden';
+    I18N.apply(host);
 }
 function closeSheet() {
+    OPEN_SHEET = null;
     const host = $('#sheet-host');
     host.innerHTML = '';
     document.body.style.overflow = '';
@@ -164,6 +165,7 @@ function headerHTML() {
         <span class="app-title">المستشار CRM</span>
         <span class="app-tag">عملاء · وحدات · متابعات</span>
       </div>
+      <button class="icon-btn lang-btn" data-act="toggleLang" aria-label="${I18N.isEn() ? 'Switch to Arabic' : 'Switch to English'}" title="${I18N.isEn() ? 'Switch to Arabic' : 'Switch to English'}">${I18N.isEn() ? 'ع' : 'EN'}</button>
       <button class="icon-btn" data-act="openSettings" aria-label="الإعدادات">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2 2 2 0 1 1-4 0 1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 4.6 15a2 2 0 1 1 0-4 1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 11.5 4.6a2 2 0 1 1 4 0 1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9 2 2 0 1 1 0 4 1.7 1.7 0 0 0-1 .5Z"/></svg>
       </button>
@@ -229,6 +231,7 @@ function lockHTML() {
       <h1 class="lock-title">المستشار CRM</h1>
       <p class="lock-sub">${sub}</p>
       <div class="lock-card">${body}</div>
+      <button class="linkish lock-lang" data-act="toggleLang">${I18N.isEn() ? 'عربي' : 'English'}</button>
     </div>`;
 
     if (m === 'setup') {
@@ -651,6 +654,7 @@ function renderScreen() {
     else body = homeHTML();
     $('#app').innerHTML = headerHTML() + body + tabbarHTML();
     if (r === 'calc') { bindCalcToggles(); updateCalcOut(); }
+    I18N.apply($('#app'));
 }
 
 /* لو الرسم نفسه وقع: التطبيق مايتقفلش على المستخدم ومايتطلبش المسح */
@@ -681,6 +685,7 @@ function showRescue(err) {
     S.ui.rescue = String((err && (err.message || err)) || 'خطأ');
     try {
         $('#app').innerHTML = rescueHTML(err);
+        I18N.apply($('#app'));
     } catch (e) {
         $('#app').innerHTML = '<div class="empty" style="margin-top:40px">في مشكلة في البيانات. اقفل التطبيق وافتحه تاني.</div>';
     }
@@ -1678,6 +1683,11 @@ function settingsHTML() {
     const b = S.meta.lastBackupAt ? fmtDateTime(S.meta.lastBackupAt) : 'لسه مفيش';
     return `
     <div class="rows">
+      <div class="row"><span class="lab">${I18N.isEn() ? 'Language' : 'اللغة / Language'}</span><span class="val">${I18N.isEn() ? 'English' : 'عربي'}</span></div>
+      <button class="btn ghost block" style="margin:8px 0 0" data-act="toggleLang">${I18N.isEn() ? 'عربي' : 'English'}</button>
+    </div>
+    <div class="divider"></div>
+    <div class="rows">
       <div class="row"><span class="lab">إصدار المخطط</span><span class="val">${DB.SCHEMA}</span></div>
       <div class="row"><span class="lab">التخزين</span><span class="val">IndexedDB</span></div>
       <div class="row"><span class="lab">العملاء</span><span class="val">${S.data.clients.length}</span></div>
@@ -2202,6 +2212,7 @@ function onClick(e) {
     const id = act.dataset.id;
     switch (act.dataset.act) {
         case 'closeSheet': closeSheet(); break;
+        case 'toggleLang': toggleLang(); break;
         case 'openSettings': openSettings(); break;
         case 'saveCode': saveCode(); break;
         case 'confirmRecovery': confirmRecovery(); break;
@@ -2514,6 +2525,14 @@ async function syncConnect() {
     }
 }
 
+/* ---------- language ---------- */
+function toggleLang() {
+    I18N.setLang(I18N.isEn() ? 'ar' : 'en');
+    if (OPEN_SHEET) openSheet(OPEN_SHEET.title, OPEN_SHEET.body);
+    else render();
+    I18N.apply(document.body);
+}
+
 /* ---------- boot ---------- */
 async function loadData() {
     const [clients, units, activities] = await Promise.all([
@@ -2524,6 +2543,7 @@ async function loadData() {
 }
 
 async function init() {
+    I18N.boot();
     try {
         await DB.openDB();
         await DB.setMeta('schema', DB.SCHEMA);
