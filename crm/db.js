@@ -3,7 +3,7 @@
    IndexedDB (not localStorage), versioned schema, automatic local snapshots
    ============================================================ */
 
-export const SCHEMA = 1;
+export const SCHEMA = 2;
 const DB_NAME = 'consultant-crm';
 const DB_VER = 1;
 const STORES = ['clients', 'units', 'activities', 'backups', 'meta'];

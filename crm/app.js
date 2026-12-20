@@ -90,10 +90,10 @@ function bandChip(band) {
 const dueClients = () => {
     const t = todayISO();
     return S.data.clients
-        .filter((c) => c.nextFollowUp && c.nextFollowUp <= t)
+        .filter((c) => !c.archivedAt && c.nextFollowUp && c.nextFollowUp <= t)
         .sort((a, b) => (a.nextFollowUp < b.nextFollowUp ? -1 : a.nextFollowUp > b.nextFollowUp ? 1 : 0));
 };
-const noFollowClients = () => S.data.clients.filter((c) => !c.nextFollowUp);
+const noFollowClients = () => S.data.clients.filter((c) => !c.archivedAt && !c.nextFollowUp);
 const reservedCount = () => S.data.units.filter((u) => u.status === 'محجوز' || u.status === 'مباع').length;
 
 /* ---------- header / tabbar ---------- */
@@ -158,6 +158,7 @@ function render() {
 /* ---------- home ---------- */
 function homeHTML() {
     const due = dueClients();
+    const backList = returningClients();
     const none = noFollowClients();
     const q = S.ui.q.trim();
     const match = (c) => !q || String(c.name || '').includes(q) || String(c.phone || '').includes(q);
@@ -182,6 +183,11 @@ function homeHTML() {
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
       <input id="homeSearch" type="search" placeholder="دوّر باسم عميل أو موبايل" value="${esc(S.ui.q)}" autocomplete="off" />
     </div>
+
+    ${backList.length ? `<section class="card">
+      <div class="card-head"><h2 class="card-title">رجعوا تاني</h2><span class="card-hint">${backList.length} عميل</span></div>
+      <div class="list">${backList.map((c) => backRow(c, today)).join('')}</div>
+    </section>` : ''}
 
     <section class="card">
       <div class="card-head"><h2 class="card-title">متابعات النهاردة</h2><span class="card-hint">${dueShown.length} عميل</span></div>
@@ -220,7 +226,8 @@ function clientsHTML() {
     const q = S.ui.q.trim();
     const stage = S.ui.stage;
     const rows = S.data.clients
-        .filter((c) => (stage === 'all' || c.stage === stage))
+        .filter((c) => (stage === 'archived' ? !!c.archivedAt : !c.archivedAt))
+        .filter((c) => (stage === 'all' || stage === 'archived' || c.stage === stage))
         .filter((c) => !q || String(c.name || '').includes(q) || String(c.phone || '').includes(q) || (c.areas || []).some((a) => a.includes(q)))
         .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar'));
 
@@ -236,6 +243,7 @@ function clientsHTML() {
     <div class="filters">
       <button class="f" data-stage="all" aria-pressed="${stage === 'all'}">الكل</button>
       ${STAGES.map((s) => `<button class="f" data-stage="${s.id}" aria-pressed="${stage === s.id}">${s.label}</button>`).join('')}
+      <button class="f" data-stage="archived" aria-pressed="${stage === 'archived'}">مؤرشف</button>
     </div>
     ${rows.length ? `<section class="card"><div class="list">${rows.map(clientRow).join('')}</div></section>`
         : `<div class="empty">مفيش عملاء بالفلتر ده.<br>ابدأ بزرار «عميل جديد» تحت.</div>`}
@@ -249,9 +257,10 @@ function clientRow(c) {
     const areas = (c.areas || []).join(' · ') || 'من غير مناطق';
     const due = c.nextFollowUp ? (daysDiff(todayISO(), c.nextFollowUp) > 0 ? `<span class="chip bad">متأخر</span>` : '') : `<span class="chip neutral">بدون متابعة</span>`;
     const sent = c.lastOffer ? `<span class="chip ok">اتبعتله عرض</span>` : '';
+    const arch = c.archivedAt ? `<span class="chip warn">مؤرشف</span>` : '';
     return `<button class="li" data-act="openClient" data-id="${c.id}">
       <span class="li-main">
-        <span class="li-top"><span class="li-name">${esc(c.name)}</span>${stageChip(c.stage)}${due}${sent}</span>
+        <span class="li-top"><span class="li-name">${esc(c.name)}</span>${stageChip(c.stage)}${due}${sent}${arch}</span>
         <span class="li-sub">${esc(c.phone || 'من غير رقم')} · ${esc(budget)} ج.م</span>
         <span class="li-sub">${esc(areas)}</span>
       </span>
@@ -344,13 +353,9 @@ function segValue(name, fallback) {
     return on ? on.dataset.v : fallback;
 }
 
-async function saveClient(id) {
-    const name = ($('#f_name') || {}).value || '';
-    const err = $('#formErr');
-    if (!name.trim()) { err.hidden = false; err.textContent = 'الاسم مطلوب.'; return; }
-    const obj = {
-        id: id || uid('cl'),
-        name: name.trim(),
+function draftFromForm() {
+    return {
+        name: (($('#f_name') || {}).value || '').trim(),
         phone: (($('#f_phone') || {}).value || '').trim(),
         budgetFrom: num(($('#f_budgetFrom') || {}).value) || '',
         budgetTo: num(($('#f_budgetTo') || {}).value) || '',
@@ -361,10 +366,30 @@ async function saveClient(id) {
         stage: ($('#f_stage') || {}).value || 'new',
         nextFollowUp: ($('#f_nextFollowUp') || {}).value || '',
         deliveryBy: num(($('#f_deliveryBy') || {}).value) || '',
-        notes: ($('#f_notes') || {}).value || '',
-        createdAt: (S.data.clients.find((x) => x.id === id) || {}).createdAt || Date.now(),
-        updatedAt: Date.now()
+        notes: ($('#f_notes') || {}).value || ''
     };
+}
+
+async function saveClient(id, force) {
+    const d = draftFromForm();
+    const err = $('#formErr');
+    if (!d.name) { err.hidden = false; err.textContent = 'الاسم مطلوب.'; return; }
+
+    // the same phone number is the same person: never a second card
+    if (!id && !force) {
+        const dup = findByPhone(d.phone);
+        if (dup) { openDuplicateSheet(dup, d); return; }
+    }
+
+    const prev = S.data.clients.find((x) => x.id === id) || null;
+    const obj = Object.assign({}, prev || {}, d, {
+        id: id || uid('cl'),
+        createdAt: prev ? prev.createdAt : Date.now(),
+        updatedAt: Date.now()
+    });
+    if (prev) pushInterest(obj, d);
+    else obj.interests = [{ at: Date.now(), areas: d.areas, types: d.types, purpose: d.purpose, payMethod: d.payMethod, budgetFrom: d.budgetFrom, budgetTo: d.budgetTo }];
+
     await DB.put('clients', obj);
     const i = S.data.clients.findIndex((x) => x.id === obj.id);
     if (i >= 0) S.data.clients[i] = obj; else S.data.clients.push(obj);
@@ -376,8 +401,15 @@ async function saveClient(id) {
 
 function clientDetailHTML(c) {
     const acts = S.data.activities.filter((a) => a.clientId === c.id).sort((a, b) => b.ts - a.ts);
+    const hist = Array.isArray(c.interests) ? c.interests.slice(0, -1).reverse() : [];
     const budget = `${c.budgetFrom ? money(c.budgetFrom) : '—'} – ${c.budgetTo ? money(c.budgetTo) : '—'} ج.م`;
+    const archiveBox = c.archivedAt ? `<div class="verdict warn">
+        <div class="verdict-head"><span class="verdict-title">مؤرشف — ${esc(c.archiveReason || 'مش مهتم دلوقتي')}</span></div>
+        <p>اتأرشف ${esc(fmtDate(isoOf(c.archivedAt)))} · ${c.returnAt ? `ميعاد الرجوع ${esc(fmtDate(c.returnAt))}` : 'مفيش ميعاد رجوع'}</p>
+      </div>` : '';
+
     return `
+    ${archiveBox}
     <div class="rows">
       <div class="row"><span class="lab">الموبايل</span><span class="val ltr">${esc(c.phone || '—')}</span></div>
       <div class="row"><span class="lab">الميزانية</span><span class="val money">${budget}</span></div>
@@ -389,6 +421,7 @@ function clientDetailHTML(c) {
       <div class="row"><span class="lab">متابعة في</span><span class="val">${esc(c.nextFollowUp ? fmtDate(c.nextFollowUp) : 'بدون متابعة')}</span></div>
       ${c.deliveryBy ? `<div class="row"><span class="lab">سنة الاستلام</span><span class="val">${esc(c.deliveryBy)}</span></div>` : ''}
       ${c.notes ? `<div class="row"><span class="lab">ملاحظات</span><span class="val">${esc(c.notes)}</span></div>` : ''}
+      ${hist.length ? hist.map((h) => `<div class="row"><span class="lab">اهتمام قديم <small>${esc(fmtDate(isoOf(h.at)))}</small></span><span class="val">${esc((h.areas || []).join(' · ') || '—')}${h.types && h.types.length ? ' · ' + esc(h.types.map(typeLabel).join(' · ')) : ''}</span></div>`).join('') : ''}
       ${c.lastOffer ? `<div class="row"><span class="lab">آخر عرض اتبعت</span><span class="val">${esc(c.lastOffer.unitName)} · ${money(c.lastOffer.price)} ج.م</span></div>
       <div class="row"><span class="lab">تاريخ العرض</span><span class="val">${esc(fmtDateTime(c.lastOffer.at))}</span></div>` : ''}
     </div>
@@ -400,7 +433,10 @@ function clientDetailHTML(c) {
       <button class="btn ghost" data-act="matchClient" data-id="${c.id}">مطابقة</button>
       <button class="btn ghost" data-act="editClient" data-id="${c.id}">تعديل</button>
     </div>
-    <button class="btn primary block" style="margin-top:9px" data-act="offerClient" data-id="${c.id}">عرض للعميل — يتبعت واتساب</button>
+    ${c.archivedAt
+        ? `<button class="btn primary block" style="margin-top:9px" data-act="unarchiveClient" data-id="${c.id}">رجّعه للاهتمام</button>`
+        : `<button class="btn primary block" style="margin-top:9px" data-act="offerClient" data-id="${c.id}">عرض للعميل — يتبعت واتساب</button>
+           <button class="btn ghost block" style="margin-top:8px" data-act="archiveClient" data-id="${c.id}">مش مهتم دلوقتي — أرشفه</button>`}
     <button class="btn ghost block" style="margin-top:8px" data-act="touchClient" data-id="${c.id}">تم التواصل النهاردة</button>
 
     <div class="card-head" style="margin:16px 0 2px"><h3 class="card-title">سجل النشاط</h3><span class="card-hint">${acts.length} صف</span></div>
@@ -1086,6 +1122,188 @@ async function doImport() {
     toast('تم الاستيراد');
 }
 
+/* ---------- client lifecycle: archive, return date, phone match, interests ---------- */
+const isoOf = (ts) => { const d = new Date(Number(ts) || Date.now()); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+
+function returningClients() {
+    const t = todayISO();
+    return S.data.clients
+        .filter((c) => c.archivedAt && c.returnAt && c.returnAt <= t)
+        .sort((a, b) => (a.returnAt < b.returnAt ? -1 : a.returnAt > b.returnAt ? 1 : 0));
+}
+
+function backRow(c, today) {
+    const late = daysDiff(today, c.returnAt);
+    const badge = late > 0 ? `<span class="chip warn">مستني من ${late} يوم</span>` : `<span class="chip ok">رجوع النهاردة</span>`;
+    return `<button class="li" data-act="openClient" data-id="${c.id}">
+      <span class="li-main">
+        <span class="li-top"><span class="li-name">${esc(c.name)}</span>${badge}</span>
+        <span class="li-sub">${esc(c.phone || 'من غير رقم')} · ${esc(c.archiveReason || 'مؤرشف')}</span>
+      </span>
+      <span class="li-side">‹</span>
+    </button>`;
+}
+
+function normPhone(p) {
+    let d = String(p || '').replace(/\D/g, '');
+    if (!d) return '';
+    if (d.startsWith('00')) d = d.slice(2);
+    if (d.startsWith('20')) d = '0' + d.slice(2);
+    return d.slice(-10);
+}
+
+function findByPhone(phone) {
+    const k = normPhone(phone);
+    if (!k) return null;
+    return S.data.clients.find((c) => normPhone(c.phone) === k) || null;
+}
+
+const ARCHIVE_REASONS = ['السعر عالي', 'لقى حاجة تانية', 'مش جاهز دلوقتي', 'مش بيرد', 'سبب تاني'];
+const RETURN_PERIODS = [{ v: '30', t: 'بعد شهر' }, { v: '60', t: 'بعد شهرين' }, { v: '90', t: 'بعد ٣ شهور' }, { v: '180', t: 'بعد ٦ شهور' }, { v: '365', t: 'بعد سنة' }, { v: '0', t: 'مفيش ميعاد' }];
+
+function openArchive(clientId) {
+    const c = S.data.clients.find((x) => x.id === clientId);
+    if (!c) return;
+    openSheet('مش مهتم دلوقتي', `
+      <p class="hint-line">العميل بيتأرشف مش بيتمسح: تاريخه وسجل نشاطه وعروضه بيفضلوا. وبيرجع لوحده في «رجعوا تاني» بعد المدة اللي تختارها.</p>
+      <div class="field"><div class="field-top"><span class="field-label">السبب</span></div>
+        <div class="seg">${ARCHIVE_REASONS.map((r, i) => `<button type="button" data-seg="archReason" data-v="${r}" aria-pressed="${i === 0}">${r}</button>`).join('')}</div></div>
+      <div class="field"><div class="field-top"><span class="field-label">تفاصيل <span class="opt">اختياري</span></span></div>
+        <span class="input-wrap"><input class="num txt-ar" id="a_note" type="text" placeholder="مثال: قال السعر فوق ميزانيته" autocomplete="off"></span></div>
+      <div class="field"><div class="field-top"><span class="field-label">يرجع بعد</span></div>
+        <span class="input-wrap"><select class="sel" id="a_days">${RETURN_PERIODS.map((r) => `<option value="${r.v}" ${r.v === '30' ? 'selected' : ''}>${r.t}</option>`).join('')}</select></span></div>
+      <div class="actions" style="margin:10px 0 0">
+        <button class="btn primary" data-act="doArchive" data-id="${c.id}">أرشفه</button>
+        <button class="btn ghost" data-act="closeSheet">إلغاء</button>
+      </div>`);
+}
+
+async function doArchive(clientId) {
+    const c = S.data.clients.find((x) => x.id === clientId);
+    if (!c) return;
+    const reason = segValue('archReason', ARCHIVE_REASONS[0]);
+    const note = (($('#a_note') || {}).value || '').trim();
+    const days = Number(($('#a_days') || {}).value || 0);
+    const ts = Date.now();
+    c.archivedAt = ts;
+    c.archiveReason = note ? `${reason} — ${note}` : reason;
+    c.returnAfterDays = days;
+    c.returnAt = days > 0 ? addDays(todayISO(), days) : '';
+    c.stage = 'lost';
+    c.updatedAt = ts;
+    await DB.put('clients', c);
+    const row = { id: uid('ac'), clientId, type: 'أرشيف', ts, date: todayISO(), result: c.archiveReason + (days > 0 ? ` · يرجع بعد ${days} يوم` : ' · من غير ميعاد رجوع'), nextStep: '' };
+    await DB.put('activities', row);
+    S.data.activities.push(row);
+    DB.scheduleSnapshot(S.data);
+    closeSheet();
+    render();
+    toast(days > 0 ? `اتأرشف — هيرجع في «رجعوا تاني» بعد ${days} يوم` : 'اتأرشف من غير ميعاد رجوع');
+}
+
+async function unarchiveClient(clientId, silent) {
+    const c = S.data.clients.find((x) => x.id === clientId);
+    if (!c) return;
+    c.archivedAt = null;
+    c.archiveReason = '';
+    c.returnAt = '';
+    c.returnAfterDays = 0;
+    c.stage = 'contacted';
+    c.nextFollowUp = addDays(todayISO(), 3);
+    c.updatedAt = Date.now();
+    await DB.put('clients', c);
+    if (!silent) {
+        const row = { id: uid('ac'), clientId, type: 'رجع تاني', ts: Date.now(), date: todayISO(), result: 'رجع من الأرشيف على نفس الكارت', nextStep: '' };
+        await DB.put('activities', row);
+        S.data.activities.push(row);
+    }
+    DB.scheduleSnapshot(S.data);
+    closeSheet();
+    render();
+    openClient(clientId);
+    toast('رجع على نفس الكارت بتاريخه');
+}
+
+function pushInterest(c, d) {
+    const cur = {
+        areas: d.areas || [], types: d.types || [], purpose: d.purpose, payMethod: d.payMethod,
+        budgetFrom: d.budgetFrom, budgetTo: d.budgetTo
+    };
+    c.interests = Array.isArray(c.interests) ? c.interests.slice() : [];
+    if (!c.interests.length && ((c.areas || []).length || (c.types || []).length)) {
+        c.interests.push(Object.assign({ at: c.createdAt || Date.now() }, {
+            areas: c.areas || [], types: c.types || [], purpose: c.purpose, payMethod: c.payMethod,
+            budgetFrom: c.budgetFrom, budgetTo: c.budgetTo
+        }));
+    }
+    const last = c.interests[c.interests.length - 1];
+    const changed = !last
+        || JSON.stringify(last.areas) !== JSON.stringify(cur.areas)
+        || JSON.stringify(last.types) !== JSON.stringify(cur.types);
+    if (changed) c.interests.push(Object.assign({ at: Date.now() }, cur));
+    else Object.assign(last, cur);
+    Object.assign(c, cur);
+}
+
+function openDuplicateSheet(existing, draft) {
+    const acts = S.data.activities.filter((a) => a.clientId === existing.id).length;
+    openSheet('الرقم ده مسجل قبل كده', `
+      <p class="hint-line">الموبايل ${esc(draft.phone)} على كارت «${esc(existing.name)}»${existing.archivedAt ? ' — مؤرشف' : ''}.</p>
+      <div class="rows">
+        <div class="row"><span class="lab">المرحلة</span><span class="val">${stageChip(existing.stage)}</span></div>
+        <div class="row"><span class="lab">آخر متابعة</span><span class="val">${esc(existing.nextFollowUp ? fmtDate(existing.nextFollowUp) : '—')}</span></div>
+        <div class="row"><span class="lab">سجل النشاط</span><span class="val">${acts} صف</span></div>
+        ${existing.archivedAt ? `<div class="row"><span class="lab">سبب الأرشفة</span><span class="val">${esc(existing.archiveReason || '—')}</span></div>` : ''}
+      </div>
+      <p class="hint-line">لو ده نفس العميل، رجّعه على الكارت ده: اهتمامه القديم بيفضل، والطلب الجديد بيتضاف جنبه.</p>
+      <button class="btn primary block" style="margin-top:10px" data-act="mergeInto" data-id="${existing.id}">رجّعه على نفس الكارت</button>
+      <button class="btn ghost block" style="margin-top:8px" data-act="openClient" data-id="${existing.id}">افتح الكارت</button>
+      <button class="btn ghost block" style="margin-top:8px" data-act="forceNewClient">لأ، ده عميل جديد</button>`);
+    S.ui.dupDraft = draft;
+}
+
+async function mergeInto(existingId) {
+    const existing = S.data.clients.find((x) => x.id === existingId);
+    const d = S.ui.dupDraft;
+    if (!existing || !d) return;
+    pushInterest(existing, d);
+    if (d.notes) existing.notes = existing.notes ? existing.notes + '\n' + d.notes : d.notes;
+    if (d.deliveryBy) existing.deliveryBy = d.deliveryBy;
+    existing.archivedAt = null;
+    existing.archiveReason = '';
+    existing.returnAt = '';
+    existing.returnAfterDays = 0;
+    existing.stage = 'contacted';
+    existing.nextFollowUp = addDays(todayISO(), 3);
+    existing.updatedAt = Date.now();
+    await DB.put('clients', existing);
+    const row = { id: uid('ac'), clientId: existing.id, type: 'رجع تاني', ts: Date.now(), date: todayISO(), result: 'رجع على نفس الكارت بطلب جديد', nextStep: '' };
+    await DB.put('activities', row);
+    S.data.activities.push(row);
+    S.ui.dupDraft = null;
+    DB.scheduleSnapshot(S.data);
+    closeSheet();
+    render();
+    openClient(existing.id);
+    toast('رجع على نفس الكارت — والطلب الجديد اتضاف');
+}
+
+async function forceNewClient() {
+    const d = S.ui.dupDraft;
+    if (!d) return;
+    const obj = Object.assign({}, d, {
+        id: uid('cl'), createdAt: Date.now(), updatedAt: Date.now(),
+        interests: [{ at: Date.now(), areas: d.areas, types: d.types, purpose: d.purpose, payMethod: d.payMethod, budgetFrom: d.budgetFrom, budgetTo: d.budgetTo }]
+    });
+    await DB.put('clients', obj);
+    S.data.clients.push(obj);
+    S.ui.dupDraft = null;
+    DB.scheduleSnapshot(S.data);
+    closeSheet();
+    render();
+    toast('العميل اتضاف ككارت جديد');
+}
+
 /* ---------- events ---------- */
 function onClick(e) {
     const nav = e.target.closest('[data-nav]');
@@ -1148,6 +1366,11 @@ function onClick(e) {
         case 'reallyDeleteClient': reallyDeleteClient(id); break;
         case 'openClient': openClient(id); break;
         case 'touchClient': openTouchForm(id); break;
+        case 'archiveClient': openArchive(id); break;
+        case 'doArchive': doArchive(id); break;
+        case 'unarchiveClient': unarchiveClient(id); break;
+        case 'mergeInto': mergeInto(id); break;
+        case 'forceNewClient': forceNewClient(); break;
         case 'offerClient': openOffer(id); break;
         case 'offerPickUnit': offerPickUnit(id, act.dataset.unit); break;
         case 'offerOpen': offerOpen(id); break;
