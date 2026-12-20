@@ -28,7 +28,20 @@ const ACT_TYPES = [
 ];
 const RESULTS = ['رد', 'مردش', 'مشغول', 'رقم غلط', 'مهتم', 'مش مهتم'];
 const USERS = ['بيتر', 'أمير', 'عمر', 'آية', 'محمد'];
-const CURRENT_USER = 'بيتر';   // هيتبدل باختيار المستخدم بعدين
+/* الأدوار: sales / tl / manager / admin — والبيانات بتحمل التيم والمدير */
+const TEAMS = [{ id: 'A', name: 'تيم أ', manager: 'سارة' }, { id: 'B', name: 'تيم ب', manager: 'سارة' }];
+const PEOPLE = [
+  { name: 'بيتر', role: 'sales', team: 'A' },
+  { name: 'أمير', role: 'sales', team: 'A' },
+  { name: 'عمر', role: 'sales', team: 'B' },
+  { name: 'آية', role: 'sales', team: 'B' },
+  { name: 'محمد', role: 'sales', team: 'B' },
+  { name: 'محمود', role: 'tl', team: 'A' },
+  { name: 'سارة', role: 'manager', team: 'A' },
+  { name: 'أدمن', role: 'admin', team: 'A' }
+];
+const ROLE_AR = { sales: 'سيلز', tl: 'تيم ليدر', manager: 'مدير مبيعات', admin: 'أدمن' };
+const CURRENT_USER = 'بيتر';   // بيتبدل من مبدّل الدور (بروتوتايب)
 
 const DB = {
   async read() {
@@ -58,6 +71,28 @@ const DB = {
 let S = { clients: [], actions: [], campaigns: [], users: USERS.slice(), seq: 1 };
 
 /* أي حالة محفوظة من نسخة قديمة لازم تتظبط بدل ما تكسر الشاشة */
+/* ---------- الصلاحيات: كل شاشة وكل حركة بتسأل هنا ---------- */
+function me() { return (S.people || PEOPLE).find((p) => p.name === S.me) || PEOPLE[5]; }
+function personOf(name) { return (S.people || PEOPLE).find((p) => p.name === name) || null; }
+function teamsManagedBy(name) { return TEAMS.filter((t) => t.manager === name).map((t) => t.id); }
+function scopeNames() {
+  const m = me();
+  const people = S.people || PEOPLE;
+  if (m.role === 'admin') return people.map((p) => p.name);
+  if (m.role === 'manager') { const ts = teamsManagedBy(m.name); return people.filter((p) => ts.indexOf(p.team) >= 0).map((p) => p.name); }
+  if (m.role === 'tl') return people.filter((p) => p.team === m.team).map((p) => p.name);
+  return [m.name];
+}
+function canSeeClient(c) {
+  if (!c.owner) return me().role !== 'sales';      // البول مش للسيلز لوحده
+  return scopeNames().indexOf(c.owner) >= 0;
+}
+function visibleClients() { return S.clients.filter(canSeeClient); }
+function canTeam() { return ['tl', 'manager', 'admin'].indexOf(me().role) >= 0; }
+function canPull() { return ['tl', 'manager', 'admin'].indexOf(me().role) >= 0; }
+function canAssign() { return ['tl', 'manager', 'admin'].indexOf(me().role) >= 0; }
+function canSettings() { return me().role === 'admin'; }
+
 function normalize(st) {
   const s = st || {};
   s.clients = Array.isArray(s.clients) ? s.clients : [];
@@ -65,7 +100,8 @@ function normalize(st) {
   s.campaigns = Array.isArray(s.campaigns) ? s.campaigns : [];
   s.users = (Array.isArray(s.users) && s.users.length) ? s.users : USERS.slice();
   s.blocked = s.blocked || {};
-  s.role = s.role || 'tl';   // بروتوتايب: tl أو sales (مش مصادقة حقيقية)
+  s.people = (Array.isArray(s.people) && s.people.length) ? s.people : PEOPLE.slice();
+  s.me = s.me || 'محمود';    // بروتوتايب: مفيش مصادقة حقيقية لسه
   return s;
 }
 let VIEW = { tab: 'today', clientId: null };
