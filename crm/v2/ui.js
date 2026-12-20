@@ -217,20 +217,174 @@ function actHTML(a) {
     '<div class="who">' + esc(a.user || '') + (a.auto ? ' · سجّلها النظام' : '') + '</div></div>';
 }
 
-function reportsHTML() {
-  const byArea = {}, byCamp = {}, byStage = {};
-  visibleClients().forEach((c) => {
-    byArea[c.area || 'غير محدد'] = (byArea[c.area || 'غير محدد'] || 0) + 1;
-    byCamp[c.campaign || 'بدون كامبين'] = (byCamp[c.campaign || 'بدون كامبين'] || 0) + 1;
-    byStage[stageOf(c.stage)] = (byStage[stageOf(c.stage)] || 0) + 1;
+let REP = { days: 30 };
+
+function setPeriod(d) { REP.days = d; render(); }
+
+function inPeriod(iso) {
+  if (!REP.days) return true;
+  if (!iso) return false;
+  const t = new Date(iso).getTime();
+  return t >= Date.now() - REP.days * 864e5;
+}
+
+function actsOfClient(id) { return S.actions.filter((a) => a.clientId === id); }
+
+function firstContactHours(c) {
+  const acts = actsOfClient(c.id).slice().sort((a, b) => a.at.localeCompare(b.at));
+  if (!acts.length || !c.createdAt) return null;
+  const d = (new Date(acts[0].at) - new Date(c.createdAt)) / 36e5;
+  return d >= 0 ? d : null;
+}
+
+function baseOfScope() {
+  return visibleClients();
+}
+
+function repRow(label, value, opts) {
+  opts = opts || {};
+  const click = opts.onclick ? ' onclick="' + opts.onclick + '"' : '';
+  const cls = opts.onclick ? ' style="cursor:pointer"' : '';
+  return '<div class="row"' + cls + click + '><div class="main"><div class="nm" style="font-size:14px">' + esc(label) + '</div>' +
+    (opts.sub ? '<div class="meta"><span>' + esc(opts.sub) + '</span></div>' : '') + '</div>' +
+    '<div class="rep-n">' + esc(String(value)) + '</div></div>';
+}
+
+function repSection(title, note, rows) {
+  return '<div class="sec"><h2>' + esc(title) + '</h2>' + (note ? '<span class="c">' + esc(note) + '</span>' : '') + '</div>' +
+    '<div class="list">' + (rows.length ? rows.join('') : '<div class="empty">مفيش بيانات في الفترة دي.</div>') + '</div>';
+}
+
+function goFiltered(key, value, extra) {
+  FILTER.q = ''; FILTER.stage = ''; FILTER.area = ''; FILTER.campaign = ''; FILTER.owner = ''; FILTER.due = '';
+  if (key) FILTER[key] = value;
+  if (extra) extra();
+  VIEW.tab = 'clients'; VIEW.clientId = null; render();
+}
+
+function teamReports() {
+  const people = (S.people || []).filter((p) => {
+    const r = me().role;
+    if (r === 'admin') return true;
+    if (r === 'manager') return p.team === me().team || teamsManagedBy(me().name).indexOf(p.team) >= 0;
+    if (r === 'tl') return p.team === me().team;
+    return p.name === me().name;
   });
-  const block = (o) => Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, v]) =>
-    '<div class="row" style="padding:10px 12px"><div class="main"><div class="nm" style="font-size:14px">' + esc(k) + '</div></div>' +
-    '<div style="font-weight:700">' + v + '</div></div>').join('');
-  return headerHTML('تقارير', 'قاعدة العملاء') +
-    '<div class="sec"><h2>بالمنطقة</h2></div><div class="list">' + block(byArea) + '</div>' +
-    '<div class="sec"><h2>بالكامبين</h2></div><div class="list">' + block(byCamp) + '</div>' +
-    '<div class="sec"><h2>بالمرحلة</h2></div><div class="list">' + block(byStage) + '</div>';
+  const rows = people.map((p) => {
+    const mine = baseOfScope().filter((c) => c.owner === p.name);
+    const acts = S.actions.filter((a) => inPeriod(a.at) && mine.some((c) => c.id === a.clientId));
+    const contacted = mine.filter((c) => actsOfClient(c.id).length).length;
+    const noAnswer = acts.filter((a) => a.result === 'مردش').length;
+    const late = mine.filter((c) => { const nf = nextFollowOf(c); return nf && new Date(nf) < new Date(); }).length;
+    const meetings = mine.filter((c) => c.stage === 'meeting').length;
+    const reserved = mine.filter((c) => c.stage === 'reserved').length;
+    const closed = mine.filter((c) => c.stage === 'closed').length;
+    return repRow(p.name + ' · ' + (ROLE_AR[p.role] || ''), mine.length, {
+      sub: 'اتواصل ' + contacted + ' · مردش ' + noAnswer + ' · متأخر ' + late + ' · اجتماع ' + meetings + ' · حجز ' + reserved + ' · مقفول ' + closed,
+      onclick: "goFiltered('owner','" + p.name + "')"
+    });
+  });
+  return repSection('التيم — الفرد', 'اضغط أي اسم يفتح عملاءه', rows);
+}
+
+function groupReport(title, key, labeler) {
+  const base = baseOfScope();
+  const groups = {};
+  base.forEach((c) => {
+    const k = (key === 'budget' ? budgetBand(c) : (c[key] || 'غير محدد'));
+    if (!groups[k]) groups[k] = [];
+    groups[k].push(c);
+  });
+  const rows = Object.keys(groups).sort((a, b) => groups[b].length - groups[a].length).map((k) => {
+    const arr = groups[k];
+    const meeting = arr.filter((c) => ['meeting', 'reserved', 'closed'].indexOf(c.stage) >= 0).length;
+    const pct = arr.length ? Math.round((meeting / arr.length) * 100) : 0;
+    const clickKey = key === 'budget' ? null : key;
+    return repRow(labeler ? labeler(k) : k, arr.length, {
+      sub: 'وصل لاجتماع أو أبعد: ' + meeting + ' (' + pct + '%)',
+      onclick: clickKey ? "goFiltered('" + clickKey + "','" + String(k).replace(/'/g, "\\'") + "')" : ''
+    });
+  });
+  return repSection(title, 'العدد — والوصول', rows);
+}
+
+function budgetBand(c) {
+  const v = Number(c.budgetTo || c.budgetFrom || 0);
+  if (!v) return 'ميزانية مش محددة';
+  if (v < 5e6) return 'أقل من 5 مليون';
+  if (v < 1e7) return '5 – 10 مليون';
+  if (v < 2e7) return '10 – 20 مليون';
+  if (v < 5e7) return '20 – 50 مليون';
+  return 'أكبر من 50 مليون';
+}
+
+function complianceReport() {
+  const base = baseOfScope();
+  const hours = base.map(firstContactHours).filter((x) => x != null);
+  const avg = hours.length ? (hours.reduce((a, b) => a + b, 0) / hours.length) : 0;
+  const late = base.filter((c) => { const nf = nextFollowOf(c); return nf && new Date(nf) < new Date(); }).length;
+  const over = base.filter((c) => { const h = firstContactHours(c); return h != null && h > 30 / 60; }).length;
+  return repSection('الالتزام', 'أول تواصل ومهل', [
+    repRow('متوسط أول تواصل', hours.length ? (avg < 1 ? Math.round(avg * 60) + ' دقيقة' : avg.toFixed(1) + ' ساعة') : '—', { sub: 'محسوب على ' + hours.length + ' عميل' }),
+    repRow('عدّوا مهلة المتابعة', late, { sub: 'دلوقتي', onclick: "goFiltered('due','late')" }),
+    repRow('عدّوا مهلة أول تواصل (٣٠ دقيقة)', over, { sub: 'من إجمالي ' + base.length })
+  ]);
+}
+
+function baseReports() {
+  const base = baseOfScope();
+  const never = base.filter((c) => !actsOfClient(c.id).length);
+  const late = base.filter((c) => { const nf = nextFollowOf(c); return nf && new Date(nf) < new Date(); });
+  const noFollow = base.filter((c) => !nextFollowOf(c));
+  const cold = base.filter((c) => {
+    const acts = actsOfClient(c.id).slice().sort((a, b) => b.at.localeCompare(a.at));
+    const last = acts.length ? acts[0].at : c.createdAt;
+    return last && (Date.now() - new Date(last).getTime()) > 14 * 864e5;
+  });
+  const added = base.filter((c) => inPeriod(c.createdAt)).length;
+  const stageMoves = S.actions.filter((a) => a.type === 'stage' && inPeriod(a.at)).length;
+  const transfers = S.actions.filter((a) => a.type === 'transfer' && inPeriod(a.at)).length;
+  const closed = base.filter((c) => c.stage === 'closed').length;
+  const pool = base.filter((c) => !c.owner).length;
+
+  const dist = {};
+  base.forEach((c) => { const k = c.owner || 'من غير مسؤول'; dist[k] = (dist[k] || 0) + 1; });
+  const distRows = Object.keys(dist).sort((a, b) => dist[b] - dist[a]).map((k) => {
+    const open = base.filter((c) => (c.owner || 'من غير مسؤول') === k && ['new', 'contacted', 'meeting', 'waiting'].indexOf(c.stage) >= 0).length;
+    return repRow(k, dist[k], { sub: 'مفتوح: ' + open + (open > 25 ? ' · أكبر من الطاقة' : ''), onclick: k === 'من غير مسؤول' ? '' : "goFiltered('owner','" + k + "')" });
+  });
+
+  return repSection('حالة القاعدة', 'دلوقتي', [
+    repRow('لسه ما اتواصلش معاهم', never.length, { sub: 'من ' + base.length, onclick: "goFiltered('due','none')" }),
+    repRow('متأخرين عن المتابعة', late.length, { onclick: "goFiltered('due','late')" }),
+    repRow('من غير متابعة محددة', noFollow.length, { sub: 'مفيش تاريخ متابعة' }),
+    repRow('بقوا باردين (١٤ يوم بدون حركة)', cold.length, { sub: 'محتاجين إعادة تفعيل' }),
+    repRow('في البول (من غير مسؤول)', pool, {})
+  ]) +
+  repSection('حركة القاعدة في الفترة', 'آخر ' + (REP.days || 'كل') + ' يوم', [
+    repRow('عملاء جداد دخلوا', added, {}),
+    repRow('تغييرات مرحلة', stageMoves, { sub: 'من سجل الأكشن' }),
+    repRow('تحويلات/سحب', transfers, {}),
+    repRow('مقفولين', closed, { onclick: "goFiltered('stage','closed')" })
+  ]) +
+  repSection('التوزيع على السيلز', 'مين شايل كام', distRows);
+}
+
+function reportsHTML() {
+  const base = baseOfScope();
+  const periods = [[7, 'أسبوع'], [30, 'شهر'], [0, 'كل الفترة']];
+  const head = headerHTML('تقارير', base.length + ' عميل في نطاقك') +
+    '<div class="filters"><div class="frow"><span class="flabel">الفترة</span><div class="chips">' +
+    periods.map(([d, ar]) => '<button class="chip' + (REP.days === d ? ' on' : '') + '" onclick="setPeriod(' + d + ')">' + ar + '</button>').join('') +
+    '</div></div></div>';
+  const team = canTeam() ? teamReports() + groupReport('التيم — الكامبين', 'campaign') + groupReport('التيم — المنطقة', 'area') + complianceReport() : '';
+  return head + team +
+    '<div class="sec"><h2>قاعدة العملاء</h2><span class="c">مش أداء — العملاء نفسهم</span></div>' +
+    groupReport('القاعدة — بالمنطقة', 'area') +
+    groupReport('القاعدة — بالكامبين', 'campaign') +
+    groupReport('القاعدة — بالمرحلة', 'stage', (k) => stageOf(k)) +
+    groupReport('القاعدة — بشريحة الميزانية', 'budget') +
+    baseReports();
 }
 
 /* ---------- أحداث ---------- */
