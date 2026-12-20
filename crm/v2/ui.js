@@ -538,6 +538,9 @@ function newClient() {
     '<div class="field"><label>المنطقة</label><select id="n_area">' + AREAS.map((a) => '<option>' + a + '</option>').join('') + '</select></div>' +
     '<div class="field"><label>الميزانية من / إلى (من غير حد أقصى)</label>' +
     '<div style="display:flex;gap:8px"><input id="n_bf" inputmode="numeric" placeholder="من"/><input id="n_bt" inputmode="numeric" placeholder="إلى"/></div></div>' +
+    '<div class="field"><label>المشروع / الوحدة / السعر (اختياري)</label>' +
+    '<div style="display:flex;gap:8px;margin-bottom:8px"><input id="n_proj" placeholder="المشروع"/><input id="n_unit" placeholder="الوحدة"/></div>' +
+    '<input id="n_price" inputmode="numeric" placeholder="السعر"/></div>' +
     '<div class="field"><label>الكامبين</label><input id="n_camp" list="camps"/><datalist id="camps">' +
     S.campaigns.map((x) => '<option>' + esc(x) + '</option>').join('') + '</datalist></div>' +
     '<button class="btn" onclick="saveNewClient()">أضف العميل</button>' +
@@ -556,6 +559,9 @@ async function saveNewClient() {
     budgetTo: Number(document.getElementById('n_bt').value) || null,
     campaign: document.getElementById('n_camp').value.trim(),
     stage: 'new', owner: '', lastContact: null, nextFollow: null, notes: '',
+    project: (document.getElementById('n_proj') || {}).value || '',
+    unit: (document.getElementById('n_unit') || {}).value || '',
+    price: Number((document.getElementById('n_price') || {}).value) || null,
     createdAt: nowISO()
   };
   S.clients.push(c);
@@ -564,7 +570,8 @@ async function saveNewClient() {
   queueOp('client.create', {
     id: c.id, name: c.name, mobile: c.phone, area: c.area,
     budget_min: c.budgetFrom, budget_max: c.budgetTo, campaign: c.campaign,
-    stage: c.stage, owner: c.owner || (me() && me().name), team: (me() && me().team)
+    stage: c.stage, owner: c.owner || (me() && me().name), team: (me() && me().team),
+    project: c.project, unit: c.unit, price: c.price
   });
   await persist('addClient');
   closeSheet();
