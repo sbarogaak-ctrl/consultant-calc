@@ -764,12 +764,12 @@ function homeHTML() {
     </div>
 
     ${backList.length ? `<section class="card">
-      <div class="card-head"><h2 class="card-title">رجعوا تاني</h2><span class="card-hint">${backList.length} عميل</span></div>
+      <div class="card-head"><h2 class="card-title">رجعوا تاني</h2><span class="card-hint">${pl(backList.length, 'عميل واحد', 'عميلين', 'عملاء', 'عميل', 'عملاء')}</span></div>
       <div class="list">${backList.map((c) => backRow(c, today)).join('')}</div>
     </section>` : ''}
 
     <section class="card">
-      <div class="card-head"><h2 class="card-title">المتابعات</h2><span class="card-hint">${dueShown.length} عميل</span></div>
+      <div class="card-head"><h2 class="card-title">المتابعات</h2><span class="card-hint">${pl(dueShown.length, 'عميل واحد', 'عميلين', 'عملاء', 'عميل', 'عملاء')}</span></div>
       <div class="seg" style="margin-bottom:8px">
         ${DUE_TABS.map((x) => `<button type="button" data-duetab="${x.k}" aria-pressed="${tab === x.k}">${x.t} · ${dueClients(x.k).length}</button>`).join('')}
       </div>
@@ -778,7 +778,7 @@ function homeHTML() {
     </section>
 
     <section class="card">
-      <div class="card-head"><h2 class="card-title">بدون متابعة</h2><span class="card-hint">${noneShown.length} عميل</span></div>
+      <div class="card-head"><h2 class="card-title">بدون متابعة</h2><span class="card-hint">${pl(noneShown.length, 'عميل واحد', 'عميلين', 'عملاء', 'عميل', 'عملاء')}</span></div>
       ${noneShown.length ? `<div class="list">${noneShown.map((c) => homeRow(c, today)).join('')}</div>`
         : `<p class="hint-line">${S.data.clients.length ? 'كل العملاء عندهم تاريخ متابعة.' : 'مفيش عملاء لسه — ابدأ بزرار «عميل جديد».'}</p>`}
     </section>
@@ -1082,7 +1082,7 @@ function clientDetailHTML(c) {
            <button class="btn ghost block" style="margin-top:8px" data-act="archiveClient" data-id="${c.id}">مش مهتم دلوقتي — أرشفه</button>`}
     ${c.archivedAt ? '' : `<button class="btn ghost block" style="margin-top:8px" data-act="touchClient" data-id="${c.id}">تم التواصل النهاردة</button>`}
 
-    <div class="card-head" style="margin:16px 0 2px"><h3 class="card-title">سجل النشاط</h3><span class="card-hint">${acts.length} صف</span></div>
+    <div class="card-head" style="margin:16px 0 2px"><h3 class="card-title">سجل النشاط</h3><span class="card-hint">${pl(acts.length, 'صف واحد', 'صفين', 'صفوف', 'صف', 'صفوف')}</span></div>
     ${acts.length ? `<div class="list">${acts.map(activityRowHTML).join('')}</div>` : `<p class="hint-line">مفيش نشاط مسجل لسه.</p>`}`;
 }
 
@@ -1463,7 +1463,7 @@ function searchHTML() {
         <div class="chips-row">${f.chips.map((c) => `<button class="chip ok btn" data-act="fixChip" data-k="${c.k}">${esc(c.label)}</button>`).join('')}
           <button class="chip neutral btn plain" data-act="resetSearch">مسح</button></div>
         <div class="divider"></div>
-        <div class="card-head" style="margin-bottom:4px"><h2 class="card-title">النتيجة</h2><span class="card-hint">${rows.length} وحدة</span></div>
+        <div class="card-head" style="margin-bottom:4px"><h2 class="card-title">النتيجة</h2><span class="card-hint">${pl(rows.length, 'وحدة واحدة', 'وحدتين', 'وحدات', 'وحدة', 'وحدات')}</span></div>
         ${rows.length ? `<div class="list">${rows.map(unitRow).join('')}</div>` : `<p class="hint-line">مفيش وحدة في بياناتك تطابق اللي فهمته. عدّل جزء من فوق أو ضيف وحدات.</p>`}`;
     }
 
@@ -2007,7 +2007,7 @@ function openDuplicateSheet(existing, draft) {
       <div class="rows">
         <div class="row"><span class="lab">المرحلة</span><span class="val">${stageChip(existing.stage)}</span></div>
         <div class="row"><span class="lab">متابعة في</span><span class="val">${esc(existing.nextFollowUp ? fmtDate(existing.nextFollowUp) : 'بدون متابعة')}</span></div>
-        <div class="row"><span class="lab">سجل النشاط</span><span class="val">${acts} صف</span></div>
+        <div class="row"><span class="lab">سجل النشاط</span><span class="val">${pl(acts, 'صف واحد', 'صفين', 'صفوف', 'صف', 'صفوف')}</span></div>
         ${existing.archivedAt ? `<div class="row"><span class="lab">سبب الأرشفة</span><span class="val">${esc(existing.archiveReason || '—')}</span></div>` : ''}
       </div>
       <p class="hint-line">لو ده نفس العميل، رجّعه على الكارت ده: اهتمامه القديم بيفضل، والطلب الجديد بيتضاف جنبه.</p>
@@ -2129,8 +2129,8 @@ function openConflict(res) {
     openSheet('مين يكسب؟', `
       <p class="hint-line">الجهاز والدرايف فيهم نسختين مختلفتين، والاتنين اتغيروا. مفيش دمج أوتوماتيك — اختار النسخة اللي تكسب.</p>
       <div class="rows">
-        <div class="row"><span class="lab">نسخة الجهاز <small>${esc(fmtDateTime(res.localSavedAt))}</small></span><span class="val">${l.clients} عميل · ${l.units} وحدة</span></div>
-        <div class="row"><span class="lab">نسخة الدرايف <small>${esc(fmtDateTime(res.remoteSavedAt))}</small></span><span class="val">${r.clients} عميل · ${r.units} وحدة</span></div>
+        <div class="row"><span class="lab">نسخة الجهاز <small>${esc(fmtDateTime(res.localSavedAt))}</small></span><span class="val">${pl(l.clients, 'عميل واحد', 'عميلين', 'عملاء', 'عميل', 'عملاء')} · ${pl(l.units, 'وحدة واحدة', 'وحدتين', 'وحدات', 'وحدة', 'وحدات')}</span></div>
+        <div class="row"><span class="lab">نسخة الدرايف <small>${esc(fmtDateTime(res.remoteSavedAt))}</small></span><span class="val">${pl(r.clients, 'عميل واحد', 'عميلين', 'عملاء', 'عميل', 'عملاء')} · ${pl(r.units, 'وحدة واحدة', 'وحدتين', 'وحدات', 'وحدة', 'وحدات')}</span></div>
       </div>
       <div class="actions" style="margin:10px 0 0">
         <button class="btn primary" data-act="syncTakeLocal">نسخة الجهاز تكسب</button>
