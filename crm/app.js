@@ -687,10 +687,14 @@ function showRescue(err) {
 }
 
 async function repairDataNow() {
+    const reopen = S.ui.repairOpen;
+    S.ui.repairOpen = null;
     const fixed = await DB.repairAll();
     await loadData();
     closeSheet();
     render();
+    /* بعد الإصلاح بنفتح الكارت نفسه عشان المستخدم يشوف إنه بقى شغال */
+    if (reopen) { try { reopen(); } catch (e) { /* نسيبه على القائمة */ } }
     toast(fixed ? 'اتصلح في البيانات' : 'البيانات سليمة');
 }
 
@@ -1074,12 +1078,13 @@ function openClient(id) {
     try {
         openSheet(c.name, clientDetailHTML(c));
     } catch (err) {
-        openBrokenCard('العميل', c.name, err);
+        openBrokenCard('العميل', c.name, err, () => openClient(id));
     }
 }
 
 /* كارت بمعلومات مكسورة: بنقول للمستخدم بإيه ونعرض عليه الإصلاح بدل ما الزر يبقى ميت */
-function openBrokenCard(kind, name, err) {
+function openBrokenCard(kind, name, err, reopen) {
+    S.ui.repairOpen = typeof reopen === 'function' ? reopen : null;
     const detail = String((err && (err.message || err)) || '').slice(0, 160);
     openSheet(`${kind} بمعلومات ناقصة`, `
       <div class="empty" style="margin:0">بيانات «${esc(name || 'من غير اسم')}» فيها خانة بشكل غلط، فمقدرتش أعرضها.</div>
@@ -1338,7 +1343,7 @@ function openUnit(id) {
     try {
         openSheet(u.project, unitDetailHTML(u));
     } catch (err) {
-        openBrokenCard('الوحدة', u.project, err);
+        openBrokenCard('الوحدة', u.project, err, () => openUnit(id));
     }
 }
 
