@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  const BUILD = 'calc-v12-1';
+  const BUILD = 'calc-v12-2';
 
   /* ---------------------------------------------------------
      1. helpers
