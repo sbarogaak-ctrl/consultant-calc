@@ -170,9 +170,14 @@ export function filterUnits(units, f) {
     return units.filter((u) => {
         if (f.type && u.type !== f.type) return false;
         if (f.area && u.area !== f.area) return false;
-        if (f.priceMax != null && !(Number(u.price) <= f.priceMax)) return false;
-        if (f.priceMin != null && !(Number(u.price) >= f.priceMin)) return false;
-        if (f.delivery && !(Number(u.deliveryYear) <= f.delivery)) return false;
+        const price = Number(u.price);
+        const hasPrice = Number.isFinite(price) && price > 0;
+        const year = Number(u.deliveryYear);
+        const hasYear = Number.isFinite(year) && year > 0;
+        // a unit with no price or no delivery year cannot satisfy a price/delivery condition
+        if (f.priceMax != null && !(hasPrice && price <= f.priceMax)) return false;
+        if (f.priceMin != null && !(hasPrice && price >= f.priceMin)) return false;
+        if (f.delivery && !(hasYear && year <= f.delivery)) return false;
         if (f.status && u.status !== f.status) return false;
         return true;
     });

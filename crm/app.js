@@ -43,7 +43,7 @@ const S = {
     },
     calc: {
         price: '', downMode: 'percent', down: '30', years: '5', freq: 'monthly',
-        useInterest: false, interestPct: '10', useEsc: false, escalationPct: '10', balloon: '0',
+        useInterest: false, interestPct: '10', useEsc: false, escalationPct: '10', balloon: '0', deliveryYear: '',
         contractDate: todayISO(), firstDate: addMonthsISO(todayISO(), 1), deliveryDate: addMonthsISO(todayISO(), 18)
     },
     meta: { lastBackupAt: null, schema: DB.SCHEMA },
@@ -1281,7 +1281,7 @@ function calcHTML() {
     </div>
 
     <section class="hero" id="calcHero">
-      <div class="hero-label">القسط الشهري</div>
+      <div class="hero-label">${c.freq === 'quarterly' ? 'القسط الربع سنوي' : 'القسط الشهري'}</div>
       <div class="hero-value"><span class="hero-num" id="calcInst">—</span><span class="hero-cur">ج.م</span></div>
       <div class="hero-sub" id="calcSub">—</div>
       <div class="hero-grid">
@@ -1309,8 +1309,12 @@ function calcHTML() {
       </div>
       <div class="field"><div class="field-top"><span class="field-label">التكرار</span></div>
         <div class="seg"><button type="button" data-seg="freq" data-v="monthly" aria-pressed="${c.freq === 'monthly'}">شهري</button><button type="button" data-seg="freq" data-v="quarterly" aria-pressed="${c.freq === 'quarterly'}">ربع سنوي</button></div></div>
-      <div class="field"><div class="field-top"><span class="field-label">دفعة التسليم <span class="opt">اختياري</span></span></div>
-        <span class="input-wrap"><input class="num" id="c_balloon" type="text" inputmode="decimal" value="${esc(c.balloon)}" placeholder="0"><span class="suffix">ج.م</span></span></div>
+      <div class="field-grid">
+        <div class="field"><div class="field-top"><span class="field-label">دفعة التسليم <span class="opt">اختياري</span></span></div>
+          <span class="input-wrap"><input class="num" id="c_balloon" type="text" inputmode="decimal" value="${esc(c.balloon)}" placeholder="0"><span class="suffix">ج.م</span></span></div>
+        <div class="field"><div class="field-top"><span class="field-label">سنة التسليم <span class="opt">اختياري</span></span></div>
+          <span class="input-wrap"><input class="num" id="c_deliveryYear" type="number" min="2024" max="2040" value="${esc(c.deliveryYear || '')}" placeholder="—"></span></div>
+      </div>
     </section>
 
     <section class="card">
@@ -1338,6 +1342,7 @@ function readCalcForm() {
     c.down = g('c_down');
     c.years = g('c_years');
     c.balloon = g('c_balloon');
+    c.deliveryYear = g('c_deliveryYear');
     c.interestPct = g('c_int');
     c.escalationPct = g('c_esc');
     return c;
@@ -1385,9 +1390,11 @@ function fillCalcFromUnit(unitId) {
     c.downMode = 'percent';
     c.down = String(u.down || '30');
     c.years = String(u.years || '5');
+    c.freq = 'monthly';
     c.balloon = '0';
     c.contractDate = todayISO();
     c.firstDate = addMonthsISO(todayISO(), 1);
+    c.deliveryYear = u.deliveryYear ? String(u.deliveryYear) : '';
     if (u.deliveryYear) c.deliveryDate = `${u.deliveryYear}-01-01`;
     closeSheet();
     S.route = 'calc';
@@ -1707,19 +1714,36 @@ function openDuplicateSheet(existing, draft) {
     S.ui.dupDraft = draft;
 }
 
+const keepOld = (nv, ov) => {
+    if (Array.isArray(nv)) return nv.length ? nv : ov;
+    if (typeof nv === 'string') return nv.trim() ? nv : ov;
+    if (typeof nv === 'number') return nv > 0 ? nv : ov;
+    return nv == null ? ov : nv;
+};
+
 async function mergeInto(existingId) {
     const existing = S.data.clients.find((x) => x.id === existingId);
     const d = S.ui.dupDraft;
     if (!existing || !d) return;
-    pushInterest(existing, d);
+    // anything the new form left empty keeps the old value — the card is never blanked
+    const merged = {
+        areas: keepOld(d.areas, existing.areas || []),
+        types: keepOld(d.types, existing.types || []),
+        purpose: keepOld(d.purpose, existing.purpose),
+        payMethod: keepOld(d.payMethod, existing.payMethod),
+        budgetFrom: keepOld(d.budgetFrom, existing.budgetFrom),
+        budgetTo: keepOld(d.budgetTo, existing.budgetTo),
+        deliveryBy: keepOld(d.deliveryBy, existing.deliveryBy)
+    };
+    pushInterest(existing, merged);
+    Object.assign(existing, merged);
     if (d.notes) existing.notes = existing.notes ? existing.notes + '\n' + d.notes : d.notes;
-    if (d.deliveryBy) existing.deliveryBy = d.deliveryBy;
+    const wasArchived = !!existing.archivedAt;
     existing.archivedAt = null;
     existing.archiveReason = '';
     existing.returnAt = '';
     existing.returnAfterDays = 0;
-    existing.stage = 'contacted';
-    existing.nextFollowUp = addDays(todayISO(), 3);
+    if (wasArchived) { existing.stage = 'contacted'; }
     existing.updatedAt = Date.now();
     await DB.put('clients', existing);
     const row = { id: uid('ac'), clientId: existing.id, type: 'رجع تاني', ts: Date.now(), date: todayISO(), result: 'رجع على نفس الكارت بطلب جديد', nextStep: '' };
@@ -1980,7 +2004,7 @@ function onInput(e) {
     if (t.id === 'homeSearch' || t.id === 'clientSearch') { S.ui.q = t.value; renderKeep(t.id); return; }
     if (t.id === 'unitSearch') { S.ui.unitQ = t.value; renderKeep(t.id); return; }
     if (t.id === 'smartQ') { S.ui.searchQ = t.value; return; }
-    if (['c_price', 'c_down', 'c_years', 'c_balloon', 'c_int', 'c_esc'].includes(t.id)) { updateCalcOut(); return; }
+    if (['c_price', 'c_down', 'c_years', 'c_balloon', 'c_int', 'c_esc', 'c_deliveryYear'].includes(t.id)) { updateCalcOut(); return; }
 }
 
 function bindCalcToggles() {
@@ -2253,7 +2277,7 @@ function planFromUnit(u) {
 function payloadFromUnit(u) {
     const p = planFromUnit(u);
     return {
-        source: 'unit', unitId: u.id, unitName: u.project, project: u.project,
+        source: 'unit', unitId: u.id, unitName: u.project, project: u.project, freq: 'monthly',
         area: u.area || '', typeLabel: u.type ? typeLabel(u.type) : '', space: u.space || '',
         price: p.price, overPrice: Number(u.overPrice) || 0, downPct: p.downPct, downAmount: p.downAmount,
         years: p.years, instalment: p.instalment, deliveryYear: Number(u.deliveryYear) || 0
@@ -2266,11 +2290,13 @@ function payloadFromCalc() {
         price: c.price, downMode: c.downMode, down: c.down, years: c.years, freq: c.freq,
         useInterest: c.useInterest, interestPct: c.interestPct, useEsc: c.useEsc, escalationPct: c.escalationPct,
         balloon: c.balloon, maintenancePct: '0', clubFee: '0', otherFees: '0',
-        contractDate: c.contractDate, firstDate: c.firstDate, deliveryDate: c.deliveryDate
+        contractDate: c.contractDate, firstDate: c.firstDate,
+        deliveryDate: (Number(num(c.deliveryYear)) >= 2024 && Number(num(c.deliveryYear)) <= 2040) ? `${Number(num(c.deliveryYear))}-01-01` : c.deliveryDate
     });
-    const deliveryYear = (() => { const m = /^(\d{4})/.exec(String(c.deliveryDate || '')); return m ? Number(m[1]) : 0; })();
+    const chosenYear = Number(num(c.deliveryYear)) || 0;
+    const deliveryYear = chosenYear >= 2024 && chosenYear <= 2040 ? chosenYear : 0;
     return {
-        source: 'calc', unitId: '', unitName: 'عرض من الحاسبة', project: '', area: '', typeLabel: '', space: '',
+        source: 'calc', unitId: '', unitName: 'عرض من الحاسبة', project: '', area: '', typeLabel: '', space: '', freq: c.freq,
         price: R.ok ? R.price : (num(c.price) || 0),
         overPrice: 0,
         downPct: R.ok ? Math.round(R.downPct * 1000) / 10 : 0,
@@ -2294,7 +2320,7 @@ function offerText(client, p) {
     L.push(p.price > 0 ? `• السعر: ${money(p.price)} جنيه` : '• السعر: عند التواصل');
     if (p.overPrice > 0) L.push(`• الأوفر برايس: ${money(p.overPrice)} جنيه`);
     if (p.downAmount > 0) L.push(`• المقدم: ${p.downPct > 0 ? p.downPct + '% ' : ''}(${money(p.downAmount)} جنيه)`);
-    if (p.instalment > 0 && p.years > 0) L.push(`• القسط: ${money(p.instalment)} جنيه شهريًا على ${p.years} سنة`);
+    if (p.instalment > 0 && p.years > 0) L.push(`• القسط: ${money(p.instalment)} جنيه ${p.freq === 'quarterly' ? 'كل ٣ شهور' : 'شهريًا'} على ${p.years} سنة`);
     if (p.deliveryYear) L.push(`• التسليم: ${p.deliveryYear}`);
     L.push('');
     L.push('لو حابب نرتب معاينة أو نظبط خطة السداد، قولي وأنا جاهز.');
