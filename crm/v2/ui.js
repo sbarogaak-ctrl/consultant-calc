@@ -1,0 +1,245 @@
+/* ============================================================
+   المستشار CRM v2 — الواجهة (الجزء الأول: كارت العميل + سجل الأكشن)
+   ============================================================ */
+
+function render() {
+  const app = document.getElementById('app');
+  if (VIEW.clientId) app.innerHTML = clientCardHTML(VIEW.clientId);
+  else if (VIEW.tab === 'today') app.innerHTML = todayHTML();
+  else if (VIEW.tab === 'clients') app.innerHTML = clientsHTML();
+  else app.innerHTML = reportsHTML();
+  document.querySelectorAll('.tabbar button').forEach((b) => {
+    b.classList.toggle('on', !VIEW.clientId && b.dataset.tab === VIEW.tab);
+  });
+  window.scrollTo(0, 0);
+}
+
+function headerHTML(title, sub, back) {
+  return '<div class="hdr">' +
+    (back ? '<button class="iconbtn" onclick="back()">→</button>' : '') +
+    '<div class="t"><h1>' + esc(title) + '</h1><div class="s">' + esc(sub || '') + '</div></div>' +
+    '<button class="iconbtn" onclick="newClient()">+</button></div>';
+}
+
+function todayHTML() {
+  const all = S.clients;
+  const due = all.filter((c) => { const nf = nextFollowOf(c); return nf && new Date(nf) < new Date(); });
+  const today = all.filter((c) => {
+    const nf = nextFollowOf(c);
+    return nf && new Date(nf) >= new Date() && new Date(nf).toDateString() === new Date().toDateString();
+  });
+  const waiting = all.filter((c) => c.stage === 'waiting');
+  const fresh = all.filter((c) => !lastContactOf(c));
+  let h = headerHTML('النهاردة', 'كل اللي محتاج منك دلوقتي');
+  h += '<div class="kpis">' +
+    '<div class="kpi bad"><div class="n">' + due.length + '</div><div class="l">متابعة متأخرة</div></div>' +
+    '<div class="kpi warn"><div class="n">' + today.length + '</div><div class="l">متابعة النهاردة</div></div>' +
+    '<div class="kpi"><div class="n">' + waiting.length + '</div><div class="l">مستني رد</div></div>' +
+    '<div class="kpi good"><div class="n">' + fresh.length + '</div><div class="l">لسه ما اتواصلش</div></div></div>';
+  if (due.length) h += '<div class="sec"><h2>متأخر</h2><span class="c">' + due.length + '</span></div><div class="list">' + due.map(rowHTML).join('') + '</div>';
+  if (today.length) h += '<div class="sec"><h2>النهاردة</h2><span class="c">' + today.length + '</span></div><div class="list">' + today.map(rowHTML).join('') + '</div>';
+  if (fresh.length) h += '<div class="sec"><h2>لسه ما اتواصلش</h2><span class="c">' + fresh.length + '</span></div><div class="list">' + fresh.map(rowHTML).join('') + '</div>';
+  if (!due.length && !today.length && !fresh.length) h += '<div class="empty">مفيش حاجة مستحقة. تمام.</div>';
+  return h;
+}
+
+function clientsHTML() {
+  const list = S.clients.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
+  return headerHTML('العملاء', list.length + ' عميل') +
+    '<div class="card" style="margin:10px 14px;padding:10px 12px;background:var(--navy-850);border:1px solid var(--line);border-radius:14px">' +
+    '<input id="q" placeholder="دوّر بالاسم أو الرقم أو الكامبين" oninput="filterRows(this.value)" ' +
+    'style="width:100%;padding:11px;border-radius:11px;border:1px solid var(--line-2);background:var(--navy-900);color:var(--cream);font-size:15px;font-family:inherit"/></div>' +
+    '<div class="list" id="rows">' + list.map(rowHTML).join('') + '</div>';
+}
+
+function rowHTML(c) {
+  const fs = followState(c);
+  return '<div class="row" data-name="' + esc(c.name) + '" data-phone="' + esc(c.phone) + '" data-camp="' + esc(c.campaign) + '" onclick="openClient(\'' + c.id + '\')">' +
+    '<div class="main"><div class="nm">' + esc(c.name || 'بدون اسم') + '</div>' +
+    '<div class="meta"><span>' + esc(c.area || 'غير محدد') + '</span><span class="dot"></span><span>' + esc(c.campaign || 'بدون كامبين') + '</span></div></div>' +
+    '<div style="display:grid;gap:4px;justify-items:end"><span class="pill ' + stagePill(c) + '">' + esc(stageOf(c.stage)) + '</span>' +
+    '<span class="pill ' + fs.cls + '">' + esc(fs.label) + '</span></div></div>';
+}
+
+function clientCardHTML(id) {
+  const c = S.clients.find((x) => x.id === id);
+  if (!c) return headerHTML('مش موجود', '', 1) + '<div class="empty">العميل مش موجود.</div>';
+  const acts = actionsOf(id);
+  const nf = nextFollowOf(c), lc = lastContactOf(c), fs = followState(c);
+  const budget = (c.budgetFrom || c.budgetTo) ? (million(c.budgetFrom) + ' – ' + million(c.budgetTo)).trim() : 'مفتوحة';
+  let h = headerHTML('كارت العميل', c.phone, 1);
+  h += '<div class="c-head"><h2 class="c-name">' + esc(c.name || 'بدون اسم') + '</h2>' +
+    '<div class="c-stage"><span class="pill ' + stagePill(c) + '">' + esc(stageOf(c.stage)) + '</span>' +
+    '<span class="pill">' + esc(c.owner || 'من غير مسؤول') + '</span>' +
+    '<span class="pill ' + fs.cls + '">' + esc(fs.label) + '</span></div>' +
+    '<div class="glance">' +
+    '<div class="g"><div class="k">الموبايل</div><div class="v ltr">' + esc(c.phone || '—') + '</div></div>' +
+    '<div class="g"><div class="k">المنطقة</div><div class="v">' + esc(c.area || 'غير محدد') + '</div></div>' +
+    '<div class="g"><div class="k">الميزانية</div><div class="v ltr">' + esc(budget) + '</div></div>' +
+    '<div class="g wide"><div class="k">الكامبين</div><div class="v">' + esc(c.campaign || 'بدون كامبين') + '</div></div>' +
+    '<div class="g wide"><div class="k">آخر تواصل</div><div class="v">' + esc(lc ? fmt(lc) : 'لسه ما اتواصلش') + '</div></div>' +
+    '<div class="g wide"><div class="k">المتابعة الجاية</div><div class="v">' + esc(nf ? fmt(nf) : 'من غير متابعة') + '</div></div>' +
+    '</div></div>';
+  h += '<div class="actions">' +
+    '<a class="big call" href="tel:' + esc(c.phone) + '" onclick="logCall(\'' + c.id + '\')">اتصل</a>' +
+    '<button class="big wa" onclick="waClient(\'' + c.id + '\')">واتساب</button>' +
+    '<button class="big log" onclick="openLog(\'' + c.id + '\')">+ سجّل أكشن</button></div>';
+  h += '<div class="sec"><h2>سجل الأكشن</h2><span class="c">' + acts.length + ' · مش بيتعدل ولا بيتمسح</span></div>' +
+    '<div class="tl">' + (acts.length ? acts.map(actHTML).join('') : '<div class="empty">مفيش نشاط مسجل لسه.</div>') + '</div>';
+  return h;
+}
+
+function actHTML(a) {
+  return '<div class="item ' + (a.auto ? 'auto' : '') + '">' +
+    '<div class="t"><span>' + esc(typeOf(a.type)) + (a.result ? ' · ' + esc(a.result) : '') + '</span>' +
+    '<span>' + esc(fmt(a.at)) + '</span></div>' +
+    '<div class="b">' + esc(a.note || '') + '</div>' +
+    (a.nextFollow ? '<div class="n">متابعة: ' + esc(fmt(a.nextFollow)) + '</div>' : '') +
+    '<div class="who">' + esc(a.user || '') + (a.auto ? ' · سجّلها النظام' : '') + '</div></div>';
+}
+
+function reportsHTML() {
+  const byArea = {}, byCamp = {}, byStage = {};
+  S.clients.forEach((c) => {
+    byArea[c.area || 'غير محدد'] = (byArea[c.area || 'غير محدد'] || 0) + 1;
+    byCamp[c.campaign || 'بدون كامبين'] = (byCamp[c.campaign || 'بدون كامبين'] || 0) + 1;
+    byStage[stageOf(c.stage)] = (byStage[stageOf(c.stage)] || 0) + 1;
+  });
+  const block = (o) => Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, v]) =>
+    '<div class="row" style="padding:10px 12px"><div class="main"><div class="nm" style="font-size:14px">' + esc(k) + '</div></div>' +
+    '<div style="font-weight:700">' + v + '</div></div>').join('');
+  return headerHTML('تقارير', 'قاعدة العملاء') +
+    '<div class="sec"><h2>بالمنطقة</h2></div><div class="list">' + block(byArea) + '</div>' +
+    '<div class="sec"><h2>بالكامبين</h2></div><div class="list">' + block(byCamp) + '</div>' +
+    '<div class="sec"><h2>بالمرحلة</h2></div><div class="list">' + block(byStage) + '</div>';
+}
+
+/* ---------- أحداث ---------- */
+function setTab(t) { VIEW.tab = t; VIEW.clientId = null; render(); }
+function openClient(id) { VIEW.clientId = id; render(); }
+function back() { VIEW.clientId = null; render(); }
+
+function filterRows(q) {
+  q = (q || '').trim().toLowerCase();
+  document.querySelectorAll('#rows .row').forEach((r) => {
+    const hay = (r.dataset.name + ' ' + r.dataset.phone + ' ' + r.dataset.camp).toLowerCase();
+    r.style.display = (!q || hay.indexOf(q) >= 0) ? '' : 'none';
+  });
+}
+
+let LOG = { clientId: null, type: 'call', result: '', stage: '', nextFollow: '' };
+
+function openLog(clientId) {
+  const c = S.clients.find((x) => x.id === clientId);
+  LOG = { clientId: clientId, type: 'call', result: '', stage: '', nextFollow: '' };
+  const panel = document.getElementById('panel');
+  panel.innerHTML = '<h3>سجّل أكشن — ' + esc(c.name) + '</h3>' +
+    '<div class="field"><label>النوع</label><div class="chips" id="types">' +
+    ACT_TYPES.filter((t) => t.id !== 'stage').map((t) => '<button class="chip' + (t.id === 'call' ? ' on' : '') + '" data-type="' + t.id + '">' + t.ar + '</button>').join('') +
+    '</div></div>' +
+    '<div class="field"><label>النتيجة</label><div class="chips" id="results">' +
+    RESULTS.map((r) => '<button class="chip" data-result="' + r + '">' + r + '</button>').join('') + '</div></div>' +
+    '<div class="field"><label>ملاحظة</label><textarea id="note" placeholder="كتب إيه بالظبط"></textarea></div>' +
+    '<div class="field"><label>المتابعة الجاية</label><input id="nf" type="datetime-local"/></div>' +
+    '<div class="field"><label>المرحلة بعد الأكشن</label><select id="stage">' +
+    '<option value="">سيبه زي ما هو</option>' + STAGES.map((s) => '<option value="' + s.id + '">' + s.ar + '</option>').join('') + '</select></div>' +
+    '<button class="btn" onclick="saveLog()">احفظ الأكشن</button>' +
+    '<button class="btn ghost" onclick="closeSheet()">إلغاء</button>' +
+    '<div class="note">الأكشن بيتسجل بوقتك واسمك، ومش بيتعدل بعد كده.</div>';
+  panel.querySelectorAll('#types .chip').forEach((b) => b.onclick = () => {
+    LOG.type = b.dataset.type;
+    panel.querySelectorAll('#types .chip').forEach((x) => x.classList.toggle('on', x === b));
+  });
+  panel.querySelectorAll('#results .chip').forEach((b) => b.onclick = () => {
+    LOG.result = b.dataset.result;
+    panel.querySelectorAll('#results .chip').forEach((x) => x.classList.toggle('on', x === b));
+  });
+  document.getElementById('sheet').classList.add('open');
+}
+
+async function saveLog() {
+  const note = document.getElementById('note').value.trim();
+  const nfv = document.getElementById('nf').value;
+  const stage = document.getElementById('stage').value;
+  await addAction(LOG.clientId, {
+    type: LOG.type, result: LOG.result, note: note, stage: stage || '',
+    nextFollow: nfv ? new Date(nfv).toISOString() : null
+  });
+  closeSheet();
+  render();
+}
+
+function closeSheet() { document.getElementById('sheet').classList.remove('open'); }
+
+function logCall(id) {
+  addAction(id, { type: 'call', result: '', note: 'اتصل من الكارت' }).then(render);
+}
+
+function waClient(id) {
+  const c = S.clients.find((x) => x.id === id);
+  const txt = waText(c);
+  addAction(id, { type: 'whatsapp', result: '', note: txt, stage: 'waiting',
+    nextFollow: new Date(Date.now() + 2 * 3600e3).toISOString() }).then(render);
+  window.open('https://wa.me/2' + String(c.phone).replace(/^0/, '') + '?text=' + encodeURIComponent(txt), '_blank');
+}
+
+function newClient() {
+  const panel = document.getElementById('panel');
+  panel.innerHTML = '<h3>عميل جديد</h3>' +
+    '<div class="field"><label>الاسم</label><input id="n_name"/></div>' +
+    '<div class="field"><label>الموبايل</label><input id="n_phone" inputmode="tel"/></div>' +
+    '<div class="field"><label>المنطقة</label><select id="n_area">' + AREAS.map((a) => '<option>' + a + '</option>').join('') + '</select></div>' +
+    '<div class="field"><label>الميزانية من / إلى (من غير حد أقصى)</label>' +
+    '<div style="display:flex;gap:8px"><input id="n_bf" inputmode="numeric" placeholder="من"/><input id="n_bt" inputmode="numeric" placeholder="إلى"/></div></div>' +
+    '<div class="field"><label>الكامبين</label><input id="n_camp" list="camps"/><datalist id="camps">' +
+    S.campaigns.map((x) => '<option>' + esc(x) + '</option>').join('') + '</datalist></div>' +
+    '<button class="btn" onclick="saveNewClient()">أضف العميل</button>' +
+    '<button class="btn ghost" onclick="closeSheet()">إلغاء</button>';
+  document.getElementById('sheet').classList.add('open');
+}
+
+async function saveNewClient() {
+  const name = document.getElementById('n_name').value.trim();
+  const phone = document.getElementById('n_phone').value.trim();
+  if (!name || !phone) { alert('الاسم والموبايل مطلوبين'); return; }
+  const c = {
+    id: uid('c'), name: name, phone: phone,
+    area: document.getElementById('n_area').value,
+    budgetFrom: Number(document.getElementById('n_bf').value) || null,
+    budgetTo: Number(document.getElementById('n_bt').value) || null,
+    campaign: document.getElementById('n_camp').value.trim(),
+    stage: 'new', owner: '', lastContact: null, nextFollow: null, notes: '',
+    createdAt: nowISO()
+  };
+  S.clients.push(c);
+  if (c.campaign && S.campaigns.indexOf(c.campaign) < 0) S.campaigns.push(c.campaign);
+  await persist('addClient');
+  closeSheet();
+  openClient(c.id);
+}
+
+/* ---------- الإقلاع ---------- */
+(async function boot() {
+  document.querySelectorAll('.tabbar button').forEach((b) => {
+    b.onclick = () => setTab(b.dataset.tab);
+  });
+  document.getElementById('sheet').onclick = (e) => {
+    if (e.target.id === 'sheet') closeSheet();
+  };
+  try {
+    const st = await DB.read();
+    if (st && st.clients) S = st;
+    else { S = seed(); await persist('seed'); }
+  } catch (e) {
+    S = seed();
+  }
+  // روابط مباشرة: #t=clients أو #c=0 (ترتيب العميل)
+  const h = location.hash || '';
+  if (h.indexOf('#c=') === 0) {
+    const i = Number(h.slice(3));
+    if (S.clients[i]) VIEW.clientId = S.clients[i].id;
+  } else if (h.indexOf('#t=') === 0) {
+    VIEW.tab = h.slice(3);
+  }
+  render();
+})();
