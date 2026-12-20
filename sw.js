@@ -1,14 +1,15 @@
-const CACHE = 'calc-v7-pdf-1';
+const CACHE = 'calc-v8-icons-1';
 const ASSETS = [
     "./index.html",
     "./app.js",
     "./app.css",
     "./manifest.webmanifest",
-    "./apple-touch-icon.png",
-    "./icon-192.png",
-    "./icon-512.png",
-    "./maskable-192.png",
-    "./maskable-512.png",
+    "./icons/icon-192.png",
+    "./icons/icon-512.png",
+    "./icons/maskable-192.png",
+    "./icons/maskable-512.png",
+    "./icons/apple-touch-180.png",
+    "./icons/favicon-32.png",
     "./GT-America-Standard-Bold.woff2",
     "./GT-America-Standard-Medium.woff2",
     "./GT-America-Standard-Regular.woff2",
