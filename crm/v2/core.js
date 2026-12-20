@@ -3,7 +3,7 @@
    كل كتابة بتمر من DB.write. لما GATEWAY يتحط، القراءة والكتابة
    كلهم بيروحوا على بوابة Apps Script (مفيش كتابة خلايا مباشرة).
    ============================================================ */
-const GATEWAY = '';            // فاضي = وضع محلي على الجهاز
+const GATEWAY = 'https://script.google.com/macros/s/AKfycbzYflC5eehfuDnG0_6RN7wT7h-OkbS8DD37NKwUT9J26qcgM7gAvQdj1G0UDzt31Sk/exec';
 const LS_KEY = 'consultant_crm_v2';
 
 const AREAS = ['التجمع الخامس', 'العاصمة الإدارية', 'مستقبل سيتي', 'غير محدد'];
@@ -45,6 +45,10 @@ const CURRENT_USER = 'بيتر';   // بيتبدل من مبدّل الدور (�
 
 const DB = {
   async read() {
+    if (window.DB2 && DB2.configured() && DB2.token()) {
+      const d = await DB2.pull();
+      if (d) return hydrate(d);
+    }
     if (GATEWAY) {
       const r = await fetch(GATEWAY + '?action=read');
       if (!r.ok) throw new Error('gateway read failed: ' + r.status);
@@ -54,6 +58,11 @@ const DB = {
     return raw ? JSON.parse(raw) : null;
   },
   async write(state, op) {
+    if (window.DB2 && DB2.configured() && DB2.token()) {
+      localStorage.setItem(LS_KEY, JSON.stringify(state));   // نسخة محلية للطوارئ
+      await DB2.flush();
+      return { ok: true, queued: true };
+    }
     if (GATEWAY) {
       const r = await fetch(GATEWAY, {
         method: 'POST',
@@ -152,6 +161,37 @@ function stagePill(c) {
   return '';
 }
 
+/* ---------- تحويل صفوف الشيت لشكل الشاشة ---------- */
+function mapClient(r) {
+  return {
+    id: String(r.id), name: r.name || '', phone: r.mobile || '', area: r.area || '',
+    budgetFrom: r.budget_min === '' ? null : Number(r.budget_min),
+    budgetTo: r.budget_max === '' ? null : Number(r.budget_max),
+    campaign: r.campaign || '', stage: r.stage || 'new', owner: r.owner || '',
+    team: r.team || '', note: r.note || '', lastContact: null, nextFollow: null
+  };
+}
+function mapAction(r) {
+  return {
+    id: String(r.id), clientId: String(r.client_id), type: r.kind || 'note',
+    result: '', note: r.text || '', user: r.actor || '', at: r.ts || nowISO(),
+    nextFollow: r.next_follow_up || null, auto: false
+  };
+}
+function hydrate(d) {
+  const st = normalize({
+    clients: (d.clients || []).map(mapClient),
+    actions: (d.actions || []).map(mapAction),
+    campaigns: [], users: [], blocked: {},
+    people: (d.scope && d.scope.users ? d.scope.users : (S.people || PEOPLE)).map((u) => ({
+      name: u.name, role: u.role, team: u.team, manager: u.manager
+    })),
+    me: (DB2.user() && DB2.user().name) || S.me
+  });
+  st.teams = (d.scope && d.scope.teams) || TEAMS;
+  return st;
+}
+
 /* ---------- بيانات تجريبية للعرض فقط ---------- */
 function seed() {
   const t = Date.now(), H = 3600e3;
@@ -190,6 +230,11 @@ function seed() {
 }
 
 /* ---------- الكتابة ---------- */
+function queueOp(type, payload) {
+  if (!(window.DB2 && DB2.configured() && DB2.token())) return null;
+  return DB2.enqueue(type, payload);
+}
+
 async function persist(op) {
   try { await DB.write(S, op); }
   catch (e) { alert('مش قادر أحفظ: ' + e.message); }
@@ -209,6 +254,11 @@ async function addAction(clientId, data) {
     c.lastContact = a.at;
     if (data.type === 'whatsapp' && !data.stage) c.stage = 'waiting';
   }
+  queueOp('action.add', {
+    id: a.id, client_id: clientId, kind: a.type,
+    text: a.note || a.result || '', next_follow_up: a.nextFollow || '',
+    ts: a.at
+  });
   await persist('addAction');
   return a;
 }
