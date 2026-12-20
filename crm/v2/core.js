@@ -65,6 +65,7 @@ function normalize(st) {
   s.campaigns = Array.isArray(s.campaigns) ? s.campaigns : [];
   s.users = (Array.isArray(s.users) && s.users.length) ? s.users : USERS.slice();
   s.blocked = s.blocked || {};
+  s.role = s.role || 'tl';   // بروتوتايب: tl أو sales (مش مصادقة حقيقية)
   return s;
 }
 let VIEW = { tab: 'today', clientId: null };
