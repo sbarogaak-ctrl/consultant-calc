@@ -1,4 +1,4 @@
-const CACHE = 'calc-v8-icons-1';
+const CACHE = 'calc-v8-icons-2';
 const ASSETS = [
     "./index.html",
     "./app.js",
