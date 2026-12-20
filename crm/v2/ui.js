@@ -334,7 +334,7 @@ async function doLogin() {
 
 async function startFromServer() {
   try {
-    const d = await DB2.pull();
+    const d = await DB2.fullPull();
     if (d) S = hydrate(d);
     document.getElementById('tabbar').style.display = '';
     render();
