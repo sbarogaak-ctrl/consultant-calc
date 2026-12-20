@@ -154,8 +154,73 @@ function clientsHTML() {
       ((me().role === 'tl' || me().role === 'manager' || me().role === 'admin') && owners.length > 1 ? chipsRow('المسؤول', 'owner', owners) : '') +
       chipsRow('المتابعة', 'due', ['late', 'today', 'none']) +
       (active ? '<button class="chip clear" onclick="clearFilters()">مسح الفلاتر</button>' : '') +
+      '<div class="frow" style="gap:8px;margin-top:6px">' +
+        '<button class="chip" style="flex:1;justify-content:center" onclick="exportCSV()">تصدير CSV</button>' +
+        '<button class="chip" style="flex:1;justify-content:center" onclick="exportPDF()">تصدير PDF</button>' +
+      '</div>' +
     '</div>' +
     '<div class="list" id="rows">' + (list.length ? list.map(rowHTML).join('') : '<div class="empty">مفيش عميل مطابق للفلتر.</div>') + '</div>';
+}
+
+function filterLine() {
+  const parts = [];
+  if (FILTER.q) parts.push('بحث: ' + FILTER.q);
+  if (FILTER.stage) parts.push('المرحلة: ' + stageOf(FILTER.stage));
+  if (FILTER.area) parts.push('المنطقة: ' + FILTER.area);
+  if (FILTER.campaign) parts.push('الكامبين: ' + FILTER.campaign);
+  if (FILTER.owner) parts.push('المسؤول: ' + FILTER.owner);
+  if (FILTER.due) parts.push('المتابعة: ' + (DUE_AR[FILTER.due] || FILTER.due));
+  const when = new Date().toLocaleString('ar-EG-u-nu-latn', { dateStyle: 'short', timeStyle: 'short' });
+  return { text: (parts.length ? parts.join(' · ') : 'بدون فلتر'), when: when, who: S.me || '' };
+}
+
+function exportRows() {
+  return filteredClients().map((c) => {
+    const fs = followState(c);
+    return [c.name || '', c.phone || '', c.area || '', c.campaign || '', stageOf(c.stage),
+      (c.budgetFrom || c.budgetTo) ? (money(c.budgetFrom) + ' – ' + money(c.budgetTo)) : '',
+      c.owner || '', c.project || '', c.unit || '', c.price ? money(c.price) : '',
+      lastContactOf(c) ? fmt(lastContactOf(c)) : 'لسه ما اتواصلش', fs.label];
+  });
+}
+
+const EXPORT_HEAD = ['الاسم', 'الموبايل', 'المنطقة', 'الكامبين', 'المرحلة', 'الميزانية', 'المسؤول', 'المشروع', 'الوحدة', 'السعر', 'آخر تواصل', 'المتابعة'];
+
+function exportCSV() {
+  const fl = filterLine();
+  const rows = [EXPORT_HEAD].concat(exportRows());
+  const csv = rows.map((r) => r.map((v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+  const body = '\uFEFF' + csv + '\r\n\r\n' + '"الفلتر: ' + fl.text.replace(/"/g, '""') + ' · ' + fl.when + ' · ' + fl.who + '"\r\n';
+  const blob = new Blob([body], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'clients-' + new Date().toISOString().slice(0, 10) + '.csv';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+}
+
+function exportPDF() {
+  const fl = filterLine();
+  const rows = exportRows();
+  const head = EXPORT_HEAD.map((h) => '<th>' + esc(h) + '</th>').join('');
+  const body = rows.map((r) => '<tr>' + r.map((v) => '<td>' + esc(v) + '</td>').join('') + '</tr>').join('');
+  const html = '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"/>' +
+    '<title>عملاء — ' + esc(fl.when) + '</title><style>' +
+    'body{font-family:"Segoe UI",Tahoma,sans-serif;padding:18px;color:#111}' +
+    'h1{font-size:18px;margin:0 0 4px}.meta{font-size:11px;color:#555;margin-bottom:12px}' +
+    'table{width:100%;border-collapse:collapse;font-size:10.5px}' +
+    'th{background:#0A1621;color:#C9A469;padding:6px;text-align:right;font-weight:600}' +
+    'td{border-bottom:1px solid #ddd;padding:6px}' +
+    'tr:nth-child(even) td{background:#faf7f0}' +
+    '@page{size:A4 landscape;margin:10mm}' +
+    '</style></head><body>' +
+    '<h1>قاعدة عملاء المستشار</h1>' +
+    '<div class="meta">الفلتر: ' + esc(fl.text) + ' · ' + esc(fl.when) + ' · صدّرها: ' + esc(fl.who) + ' · ' + rows.length + ' عميل</div>' +
+    '<table><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table>' +
+    '<script>window.onload=function(){setTimeout(function(){window.print();},300);}<\/script>' +
+    '</body></html>';
+  const w = window.open('', '_blank');
+  if (!w) { alert('المتصفح منع فتح نافذة الطباعة'); return; }
+  w.document.open(); w.document.write(html); w.document.close();
 }
 
 function renderListOnly() {
