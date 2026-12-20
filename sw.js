@@ -1,8 +1,8 @@
-const CACHE = 'calc-v11-labels-1';
+const CACHE = 'calc-v12-1';
 const ASSETS = [
     "./index.html",
-    "./app.js",
-    "./app.css",
+    "./app-v12.js",
+    "./app-v12.css",
     "./manifest.webmanifest",
     "./icons/icon-192.png",
     "./icons/icon-512.png",
@@ -72,6 +72,22 @@ self.addEventListener('fetch', (event) => {
             } catch {
                 const cache = await caches.open(CACHE);
                 return (await cache.match('index.html')) || (await cache.match('./index.html')) || Response.error();
+            }
+        })());
+        return;
+    }
+
+    // code is always fetched fresh when there is a connection; media falls back to the cache
+    const isCode = /\.(js|css|html|webmanifest)$/.test(url.pathname);
+    if (isCode) {
+        event.respondWith((async () => {
+            const cache = await caches.open(CACHE);
+            try {
+                const response = await fetch(request, { cache: 'no-cache' });
+                if (response && response.ok) await cache.put(request, response.clone());
+                return response;
+            } catch {
+                return (await cache.match(request, { ignoreSearch: true })) || Response.error();
             }
         })());
         return;

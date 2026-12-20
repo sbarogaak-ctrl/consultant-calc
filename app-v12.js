@@ -5,6 +5,8 @@
 (function () {
   'use strict';
 
+  const BUILD = 'calc-v12-1';
+
   /* ---------------------------------------------------------
      1. helpers
      --------------------------------------------------------- */
@@ -2076,8 +2078,17 @@
     document.addEventListener('click', onClick);
     window.addEventListener('hashchange', () => { state.route = routeFromHash(); renderScreen(); });
     window.addEventListener('scroll', updateSumbar, { passive: true });
+    document.documentElement.dataset.build = BUILD;
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+      // a new worker took over: reload once so the page runs the fresh code
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        try {
+          if (sessionStorage.getItem('sw-reloaded') === '1') return;
+          sessionStorage.setItem('sw-reloaded', '1');
+        } catch (e) { /* private mode */ }
+        location.reload();
+      });
     }
     if (document.querySelector('.tab')) {
       $$('.tab').forEach(t => t.setAttribute('aria-current', t.dataset.r === state.route ? 'page' : 'false'));
