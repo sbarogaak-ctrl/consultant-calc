@@ -1,5 +1,5 @@
 /* المستشار CRM — service worker (scope: /crm/) */
-const CACHE = 'crm-v1-1';
+const CACHE = 'crm-v1-2';
 
 /* the shared calculation engine lives one level up, at the repo root,
    so the calculator and the CRM import the exact same file */
@@ -15,6 +15,7 @@ const ASSETS = [
     './logic.js',
     './crm.css',
     './manifest.webmanifest',
+    './privacy.html',
     './icons/icon-192.png',
     './icons/icon-512.png',
     './icons/maskable-192.png',

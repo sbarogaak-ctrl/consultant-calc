@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>سياسة الخصوصية — المستشار CRM</title>
+    <meta name="description" content="سياسة الخصوصية لتطبيق المستشار CRM: بياناتك على جهازك، ومزامنة اختيارية في مساحة التطبيق المخفية في درايفك." />
+    <meta name="theme-color" content="#07101A" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="./icons/favicon.ico" sizes="any" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-180.png" />
+    <link rel="stylesheet" href="./crm.css" />
+    <style>
+        .pp{padding:0 16px 40px}
+        .pp h1{font-size:22px;margin:6px 0 4px;letter-spacing:-.2px}
+        .pp .updated{font-size:11.5px;color:var(--cream-3);margin:0 0 14px}
+        .pp section{margin:12px 0 0;padding:14px;border-radius:var(--r-lg);border:1px solid var(--line);background:linear-gradient(180deg,var(--navy-800),var(--navy-850))}
+        .pp h2{margin:0 0 8px;font-size:13px;font-weight:700;color:var(--gold-2)}
+        .pp p,.pp li{font-size:13px;line-height:1.75;color:var(--cream-2)}
+        .pp p{margin:0 0 8px}
+        .pp ul{margin:6px 0 0;padding-inline-start:18px}
+        .pp li{margin:4px 0}
+        .pp strong{color:var(--cream)}
+        .pp .back{display:inline-flex;align-items:center;gap:6px;margin-top:16px;height:42px;padding:0 14px;border-radius:12px;border:1px solid var(--line-2);background:var(--navy-800);color:var(--cream);text-decoration:none;font-size:12.5px;font-weight:600}
+        .pp .mail{direction:ltr;display:inline-block;unicode-bidi:isolate}
+    </style>
+</head>
+<body>
+    <main class="app pp">
+        <header class="app-header" style="padding:16px 0 6px">
+            <img class="app-logo" src="./icons/icon-192.png" alt="المستشار" width="32" height="32" />
+            <div class="app-brand">
+                <span class="app-title">المستشار CRM</span>
+                <span class="app-tag">سياسة الخصوصية</span>
+            </div>
+        </header>
+
+        <h1>سياسة الخصوصية</h1>
+        <p class="updated">آخر تحديث: ٢٠ ديسمبر ٢٠٢٦</p>
+
+        <section>
+            <h2>المبدأ</h2>
+            <p>التطبيق ده أداة شغل على جهازك انت. مفيش سيرفر للشركة، ومفيش حساب عندنا، ومفيش أي حاجة بتتبعت لنا. اللي بيدخل التطبيق بيفضل معاك.</p>
+        </section>
+
+        <section>
+            <h2>إيه اللي بيتخزن، وفين</h2>
+            <p>كل البيانات دي بتتخزن <strong>على الجهاز نفسه</strong>، جوه متصفحك (IndexedDB)، مش على أي سيرفر:</p>
+            <ul>
+                <li>بيانات العملاء: الاسم، الموبايل، الميزانية، المناطق، النوع، الملاحظات، ومواعيد المتابعة.</li>
+                <li>الوحدات: المشروع، المطور، المنطقة، السعر، المقدم، التقسيط، التسليم.</li>
+                <li>سجل النشاط والعروض اللي اتبعتت.</li>
+                <li>كود فتح التطبيق وكود الاسترجاع — بيتخزنوا <strong>مشفّرين (hash)</strong>، ومفيش حد يقدر يقرأهم، ولا إحنا.</li>
+                <li>نسخة احتياطية تلقائية على نفس الجهاز، عشان تقدر ترجع لتعديل قديم.</li>
+            </ul>
+            <p>لو مسحت بيانات الموقع من المتصفح، كل ده بيتمسح مع بعضه.</p>
+        </section>
+
+        <section>
+            <h2>لو ربطت جوجل (اختياري)</h2>
+            <p>المزامنة اختيارية ومقفولة لحد ما تسجل دخول بحسابك انت. لما تربط:</p>
+            <ul>
+                <li>بيتكتب <strong>ملف واحد بس</strong> جوه <strong>مساحة التطبيق المخفية</strong> في درايفك (appDataFolder). الملف ده مش بيظهر في ملفاتك ولا في مجلد درايف العادي.</li>
+                <li>الملف ده موجود في حسابك انت بس، والتطبيق مش بيقدر يقراه من غير تسجيل دخولك.</li>
+                <li>مفيش أي بيانات بتتبعت لأي جهة تانية، ومفيش مشاركة مع أي حد.</li>
+                <li>كل جهاز بيربط حسابه هو؛ جهازك مايشوفش بيانات حد تاني، وجهاز حد تاني مايشوفش بياناتك.</li>
+            </ul>
+            <p>لو مش عايز تربط جوجل خالص، التطبيق بيشتغل عادي من غير مزامنة، وفيه تصدير واستيراد ملف على أي مكان تحبه.</p>
+        </section>
+
+        <section>
+            <h2>مفيش تتبع ولا تحليلات</h2>
+            <p>مفيش أدوات تحليلات، ولا تتبع، ولا إعلانات، ولا كوكيز تسويقية. التطبيق مش بيبعت أي إحصائيات عن استخدامك.</p>
+        </section>
+
+        <section>
+            <h2>إزاي تمسح بياناتك</h2>
+            <ul>
+                <li><strong>على الجهاز:</strong> من إعدادات التطبيق «امسح كل البيانات»، أو امسح بيانات الموقع من إعدادات المتصفح.</li>
+                <li><strong>على درايف:</strong> لو ربطت جوجل، تقدر تحذف ملف التطبيق من إعدادات حسابك في جوجل (Drive → إدارة بيانات التطبيقات / Manage app data) أو من إعدادات الأمان في حساب جوجل.</li>
+                <li>ولو عايز تفصل الحساب من غير ما تمسح حاجة، فيه زرار «افصل الحساب» في الإعدادات.</li>
+            </ul>
+        </section>
+
+        <section>
+            <h2>حدود الأمان</h2>
+            <p>كود الفتح والبصمة بيمنعوا حد يفتح التطبيق من إيدك، لكنهم مش تشفير للبيانات. أي حد بيفهم في أدوات المتصفح ويقدر يوصل لجهازك مفتوح، يقدر يوصل للبيانات. سيب جهازك مقفول.</p>
+        </section>
+
+        <section>
+            <h2>التواصل</h2>
+            <p>أي سؤال عن الخصوصية أو طلب مسح بيانات: <strong class="mail">theconsultant.page@gmail.com</strong></p>
+        </section>
+
+        <a class="back" href="./">‹ رجوع للتطبيق</a>
+    </main>
+</body>
+</html>

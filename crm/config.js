@@ -8,6 +8,6 @@
    googleClientId: '123456789012-abcdefghijklmnop.apps.googleusercontent.com'
    ============================================================ */
 window.CRM_CONFIG = {
-    googleClientId: '',
+    googleClientId: '635296725551-hrch4etikvgsodndl480vcb2l8c3pgv0.apps.googleusercontent.com',
     deviceLabel: ''
 };

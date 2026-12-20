@@ -1428,6 +1428,8 @@ function settingsHTML() {
     <div class="divider"></div>
     ${syncSectionHTML()}
     <div class="divider"></div>
+    <a class="btn ghost block" href="./privacy.html" target="_blank" rel="noopener" style="text-decoration:none">سياسة الخصوصية</a>
+    <div class="divider"></div>
     <button class="btn danger block" data-act="openClear">امسح كل البيانات</button>
     <p class="note">النسخة الاحتياطية بتتخزن محليًا مع كل تعديل، وآخر ${12} نسخة بتتحفظ.</p>`;
 }
