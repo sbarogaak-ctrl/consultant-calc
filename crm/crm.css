@@ -200,6 +200,9 @@ textarea.txt:focus{border-color:rgba(201,164,105,.7)}
 .row .val.money{direction:ltr}
 .row .val .u{font-size:10.5px;color:var(--gold);margin-inline-start:3px;font-weight:600}
 .row.strong .val{color:var(--gold-2)}
+.row.note-row{flex-direction:column;align-items:stretch;gap:4px}
+.row.note-row .lab{flex:none}
+.row.note-row .val{text-align:start;font-weight:500;line-height:1.65;white-space:pre-wrap}
 
 /* ---------- hero ---------- */
 .hero{position:relative;margin:10px 16px 0;padding:16px 16px 14px;overflow:hidden;border-radius:var(--r-xl);border:1px solid rgba(201,164,105,.30);

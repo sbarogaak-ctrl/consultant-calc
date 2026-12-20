@@ -115,37 +115,166 @@ export function buildExport(data) {
 
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 
+const isStr = (v) => typeof v === 'string';
+const isNumish = (v) => v === null || v === undefined || v === ''
+    || (typeof v === 'number' && Number.isFinite(v))
+    || (typeof v === 'string' && /^-?[0-9]+([.,][0-9]+)?$/.test(v.trim()));
+const isStrList = (v) => Array.isArray(v) && v.every((x) => typeof x === 'string');
+const isDateish = (v) => v === null || v === undefined || v === ''
+    || (typeof v === 'string' && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(v));
+const FIELD_LABEL = {
+    budgetFrom: 'الميزانية من', budgetTo: 'الميزانية إلى', deliveryBy: 'سنة الاستلام',
+    areas: 'المناطق', types: 'النوع', purpose: 'الغرض', payMethod: 'طريقة الدفع',
+    stage: 'المرحلة', archiveReason: 'سبب الأرشفة', returnAt: 'تاريخ الرجوع',
+    nextFollowUp: 'تاريخ المتابعة', notes: 'ملاحظات',
+    createdAt: 'وقت الإنشاء', updatedAt: 'وقت التعديل', archivedAt: 'تاريخ الأرشفة',
+    lastOffer: 'آخر عرض', interests: 'الاهتمامات', source: 'المصدر',
+    developer: 'المطور', area: 'المنطقة', type: 'النوع', status: 'الحالة',
+    space: 'المساحة', price: 'السعر', overPrice: 'الأوفر برايس',
+    down: 'المقدم', years: 'سنوات التقسيط', deliveryYear: 'سنة التسليم',
+    clientId: 'العميل', at: 'التاريخ', date: 'التاريخ', ts: 'الوقت',
+    result: 'النتيجة', nextStep: 'الخطوة الجاية'
+};
+const L = (f) => FIELD_LABEL[f] || f;
+const isTs = (v) => v === null || v === undefined || v === '' || (typeof v === 'number' && Number.isFinite(v));
+
+/* المراجعة بتتأكد من شكل كل خانة قبل أي استبدال.
+   لو خانة واحدة غلط، الملف كله مرفوض ومفيش حاجة بتتغير على الجهاز. */
 export function validateBackup(obj) {
     const errs = [];
+    const add = (msg) => { if (errs.length < 12) errs.push(msg); };
     if (!isObj(obj)) return ['الملف مش JSON صالح'];
-    if (obj.app !== 'consultant-crm') errs.push('الملف مش نسخة من المستشار CRM');
-    if (typeof obj.schema !== 'number') errs.push('مفيش رقم إصدار للمخطط');
-    else if (obj.schema > SCHEMA) errs.push('النسخة دي أحدث من التطبيق الحالي');
+    if (obj.app !== 'consultant-crm') add('الملف مش نسخة من المستشار CRM');
+    if (typeof obj.schema !== 'number') add('مفيش رقم إصدار للمخطط');
+    else if (obj.schema > SCHEMA) add('النسخة دي أحدث من التطبيق الحالي');
     for (const k of ['clients', 'units', 'activities']) {
-        if (!Array.isArray(obj[k])) { errs.push(`مفيش قائمة ${k}`); continue; }
-        for (const row of obj[k]) {
-            if (!isObj(row) || typeof row.id !== 'string' || !row.id) { errs.push(`${k}: صف من غير معرّف`); break; }
-        }
-        if (k === 'clients') {
-            for (const c of obj.clients) {
-                if (!isObj(c)) continue;
-                if (typeof c.name !== 'string' || !c.name.trim()) { errs.push('عميل من غير اسم'); break; }
-            }
-        }
-        if (k === 'units') {
-            for (const u of obj.units) {
-                if (!isObj(u)) continue;
-                if (typeof u.project !== 'string' || !u.project.trim()) { errs.push('وحدة من غير مشروع'); break; }
-            }
-        }
-        if (k === 'activities') {
-            for (const a of obj.activities) {
-                if (!isObj(a)) continue;
-                if (typeof a.clientId !== 'string' || !a.clientId) { errs.push('نشاط من غير عميل'); break; }
-            }
-        }
+        if (!Array.isArray(obj[k])) add(`مفيش قائمة ${k}`);
     }
+    if (errs.length) return errs;
+
+    const ids = new Set();
+
+    obj.clients.forEach((c, i) => {
+        const at = `عميل رقم ${i + 1}`;
+        if (!isObj(c)) { add(`${at}: الصف مش كائن`); return; }
+        if (!isStr(c.id) || !c.id) { add(`${at}: مفيش معرّف`); return; }
+        if (ids.has(c.id)) add(`${at}: معرّف مكرر (${c.id})`);
+        ids.add(c.id);
+        if (!isStr(c.name) || !c.name.trim()) add(`${at}: الاسم ناقص أو مش نص`);
+        if (c.phone != null && !isStr(c.phone)) add(`${at}: خانة «الموبايل» لازم تكون نص`);
+        for (const f of ['budgetFrom', 'budgetTo', 'deliveryBy']) {
+            if (!isNumish(c[f])) add(`${at}: خانة «${L(f)}» لازم تكون رقم`);
+        }
+        for (const f of ['areas', 'types']) {
+            if (c[f] != null && !isStrList(c[f])) add(`${at}: خانة «${L(f)}» لازم تكون قائمة نصوص`);
+        }
+        for (const f of ['purpose', 'payMethod', 'stage', 'archiveReason', 'returnAt', 'nextFollowUp', 'notes', 'source']) {
+            if (c[f] != null && !isStr(c[f])) add(`${at}: خانة «${L(f)}» لازم تكون نص`);
+        }
+        if (!isDateish(c.nextFollowUp)) add(`${at}: تاريخ المتابعة لازم يكون YYYY-MM-DD`);
+        if (!isDateish(c.returnAt)) add(`${at}: تاريخ الرجوع لازم يكون YYYY-MM-DD`);
+        for (const f of ['createdAt', 'updatedAt', 'archivedAt', 'lastOffer']) {
+            if (f === 'lastOffer') { if (c.lastOffer != null && !isObj(c.lastOffer)) add(`${at}: خانة «${L('lastOffer')}» لازم تكون كائن`); continue; }
+            if (!isTs(c[f])) add(`${at}: خانة «${L(f)}» لازم تكون رقم وقت`);
+        }
+        if (c.interests != null && (!Array.isArray(c.interests) || !c.interests.every((x) => isObj(x)))) add(`${at}: خانة «${L('interests')}» لازم تكون قائمة`);
+    });
+
+    obj.units.forEach((u, i) => {
+        const at = `وحدة رقم ${i + 1}`;
+        if (!isObj(u)) { add(`${at}: الصف مش كائن`); return; }
+        if (!isStr(u.id) || !u.id) { add(`${at}: مفيش معرّف`); return; }
+        if (ids.has(u.id)) add(`${at}: معرّف مكرر (${u.id})`);
+        ids.add(u.id);
+        if (!isStr(u.project) || !u.project.trim()) add(`${at}: اسم المشروع ناقص أو مش نص`);
+        for (const f of ['developer', 'area', 'type', 'status', 'notes']) {
+            if (u[f] != null && !isStr(u[f])) add(`${at}: خانة «${L(f)}» لازم تكون نص`);
+        }
+        for (const f of ['space', 'price', 'overPrice', 'down', 'years', 'deliveryYear']) {
+            if (!isNumish(u[f])) add(`${at}: خانة «${L(f)}» لازم تكون رقم`);
+        }
+        for (const f of ['createdAt', 'updatedAt']) {
+            if (!isTs(u[f])) add(`${at}: خانة «${L(f)}» لازم تكون رقم وقت`);
+        }
+    });
+
+    obj.activities.forEach((a, i) => {
+        const at = `نشاط رقم ${i + 1}`;
+        if (!isObj(a)) { add(`${at}: الصف مش كائن`); return; }
+        if (!isStr(a.id) || !a.id) { add(`${at}: مفيش معرّف`); return; }
+        if (ids.has(a.id)) add(`${at}: معرّف مكرر (${a.id})`);
+        ids.add(a.id);
+        if (!isStr(a.clientId) || !a.clientId) add(`${at}: مفيش عميل`);
+        for (const f of ['type', 'result', 'nextStep', 'at', 'date']) {
+            if (a[f] != null && !isStr(a[f])) add(`${at}: خانة «${L(f)}» لازم تكون نص`);
+        }
+        if (!isTs(a.ts)) add(`${at}: وقت النشاط لازم يكون رقم وقت`);
+    });
+
     return errs;
+}
+
+/* إصلاح في مكانه: لو صف وصله خانة بشكل غلط (مثلاً المناطق نص بدل قائمة)،
+   بنرجّعها لشكلها ونحفظ الصف تاني بدل ما نرمي البيانات كلها. */
+const asStr = (v, d) => (typeof v === 'string' ? v : (v === null || v === undefined ? (d || '') : String(v)));
+const asNum = (v) => {
+    if (typeof v === 'number' && Number.isFinite(v)) return v;
+    const n = Number(String(v === null || v === undefined ? '' : v).replace(/[^0-9.\-]/g, ''));
+    return Number.isFinite(n) ? n : '';
+};
+const asList = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
+const asDate = (v) => (typeof v === 'string' && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(v) ? v : '');
+const asTs = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : (Number(v) || Date.now()));
+
+export async function repairAll() {
+    const clients = await getAll('clients');
+    const units = await getAll('units');
+    const activities = await getAll('activities');
+    let fixed = 0;
+    const C = clients.map((c) => {
+        const o = Object.assign({}, c, {
+            id: asStr(c.id) || ('cl_' + Math.random().toString(36).slice(2, 8)),
+            name: asStr(c.name) || 'عميل من غير اسم',
+            phone: asStr(c.phone),
+            budgetFrom: asNum(c.budgetFrom), budgetTo: asNum(c.budgetTo), deliveryBy: asNum(c.deliveryBy),
+            areas: asList(c.areas), types: asList(c.types),
+            purpose: asStr(c.purpose), payMethod: asStr(c.payMethod), stage: asStr(c.stage) || 'new',
+            nextFollowUp: asDate(c.nextFollowUp), returnAt: asDate(c.returnAt),
+            notes: asStr(c.notes), archiveReason: asStr(c.archiveReason),
+            createdAt: asTs(c.createdAt), updatedAt: asTs(c.updatedAt),
+            interests: Array.isArray(c.interests) ? c.interests.filter((x) => x && typeof x === 'object') : []
+        });
+        if (c.archivedAt !== null && c.archivedAt !== undefined && c.archivedAt !== '') o.archivedAt = asTs(c.archivedAt);
+        else delete o.archivedAt;
+        if (c.lastOffer === null || typeof c.lastOffer !== 'object') delete o.lastOffer;
+        if (JSON.stringify(o) !== JSON.stringify(c)) fixed += 1;
+        return o;
+    });
+    const U = units.map((u) => {
+        const o = Object.assign({}, u, {
+            id: asStr(u.id) || ('un_' + Math.random().toString(36).slice(2, 8)),
+            project: asStr(u.project) || 'وحدة من غير اسم',
+            developer: asStr(u.developer), area: asStr(u.area), type: asStr(u.type) || 'apartment',
+            status: asStr(u.status) || 'متاح', notes: asStr(u.notes),
+            space: asNum(u.space), price: asNum(u.price), overPrice: asNum(u.overPrice),
+            down: asNum(u.down), years: asNum(u.years), deliveryYear: asNum(u.deliveryYear),
+            createdAt: asTs(u.createdAt), updatedAt: asTs(u.updatedAt)
+        });
+        if (JSON.stringify(o) !== JSON.stringify(u)) fixed += 1;
+        return o;
+    });
+    const A = activities.map((a) => {
+        const o = Object.assign({}, a, {
+            id: asStr(a.id) || ('ac_' + Math.random().toString(36).slice(2, 8)),
+            clientId: asStr(a.clientId),
+            type: asStr(a.type), result: asStr(a.result), nextStep: asStr(a.nextStep),
+            ts: asTs(a.ts)
+        });
+        if (JSON.stringify(o) !== JSON.stringify(a)) fixed += 1;
+        return o;
+    });
+    if (fixed) await replaceAll({ clients: C, units: U, activities: A });
+    return fixed;
 }
 
 export async function replaceAll(data) {

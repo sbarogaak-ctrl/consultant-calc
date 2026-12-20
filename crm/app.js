@@ -28,6 +28,25 @@ function pl(n, one, two, few, many) {
     return `${c} ${many}`;
 }
 
+/* أرقام الموبايل: بنحوّل الأرقام العربي الأول وبعدين نشيل أي حاجة مش رقم.
+   لو البحث مفيهوش ولا رقم، مفيش مطابقة موبايل خالص — مش مطابقة مع الكل. */
+function digitsOnly(v) { return norm(String(v == null ? '' : v)).replace(/[^0-9]/g, ''); }
+
+function phoneMatch(phone, q) {
+    const needle = digitsOnly(q);
+    if (!needle) return false;
+    return digitsOnly(phone).includes(needle);
+}
+
+function budgetText(c) {
+    const from = Number(c && c.budgetFrom) || 0;
+    const to = Number(c && c.budgetTo) || 0;
+    if (from > 0 && to > 0) return `من ${money(from)} لـ ${money(to)} ج.م`;
+    if (to > 0) return `لحد ${money(to)} ج.م`;
+    if (from > 0) return `من ${money(from)} ج.م`;
+    return 'ميزانية مفتوحة';
+}
+
 const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const parseISO = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '')); return m ? new Date(+m[1], +m[2] - 1, +m[3], 12) : null; };
 const addDays = (iso, n) => { const d = parseISO(iso) || new Date(); d.setDate(d.getDate() + n); return isoDate(d); };
@@ -575,7 +594,51 @@ function go(route) {
     render();
 }
 
+let lockTimer = null;
+
+function clearLockTimer() { if (lockTimer) { clearInterval(lockTimer); lockTimer = null; } }
+
+/* العدّاد لازم يتجدد لوحده والا الزر يفضل مقفول على «استنى 26 ثانية» للأبد */
+function tickLock() {
+    const wait = Math.max(0, Math.ceil((S.lock.until - Date.now()) / 1000));
+    const btn = document.querySelector('[data-act="unlock"]');
+    if (!btn) { clearLockTimer(); return; }
+    if (wait > 0) {
+        btn.disabled = true;
+        btn.textContent = `استنى ${wait} ثانية`;
+        return;
+    }
+    btn.disabled = false;
+    btn.textContent = 'افتح';
+    if (S.lock.until) {
+        S.lock.until = 0;
+        S.lock.attempts = 0;
+        S.lock.err = '';
+        const err = $('#lockErr');
+        if (err) { err.hidden = true; err.textContent = ''; }
+        DB.setMeta('lockGuard', { n: 0, until: 0 }).catch(() => {});
+    }
+    clearLockTimer();
+}
+
+function ensureLockTimer() {
+    if (lockTimer) return;
+    if (!(S.lock.until > Date.now())) { tickLock(); return; }
+    lockTimer = setInterval(tickLock, 500);
+    tickLock();
+}
+
 function render() {
+    try {
+        renderScreen();
+        if (S.lock.mode === 'open') clearLockTimer();
+        else ensureLockTimer();
+    } catch (err) {
+        showRescue(err);
+    }
+}
+
+function renderScreen() {
     if (S.lock.mode !== 'open') { $('#app').innerHTML = lockHTML(); return; }
     const r = S.route;
     let body = '';
@@ -590,6 +653,53 @@ function render() {
     if (r === 'calc') { bindCalcToggles(); updateCalcOut(); }
 }
 
+/* لو الرسم نفسه وقع: التطبيق مايتقفلش على المستخدم ومايتطلبش المسح */
+function rescueHTML(msg) {
+    const text = String(msg && (msg.message || msg) || '').slice(0, 180);
+    return `
+    <div class="screen-head">
+      <h1 class="screen-title">في حاجة غلط في البيانات</h1>
+      <p class="screen-sub">التطبيق فتح، بس مش قادر يعرض الشاشة دي. بياناتك لسه على الجهاز — تقدر ترجعها من نسخة احتياطية أو تصدّرها كملف.</p>
+    </div>
+    ${text ? `<div class="warn-box">${esc(text)}</div>` : ''}
+    <div class="actions" style="margin:12px 16px 0;display:block">
+      <button class="btn primary block" data-act="rescueRestore">صلّح البيانات وافتح</button>
+      <button class="btn ghost block" style="margin-top:8px" data-act="rescueExport">صدّر بياناتي كملف JSON</button>
+      <button class="btn ghost block" style="margin-top:8px" data-act="rescueReload">جرّب تفتح تاني</button>
+      <button class="btn danger block" style="margin-top:8px" data-act="openClear">امسح البيانات</button>
+    </div>`;
+}
+
+function showRescue(err) {
+    S.ui.rescue = String((err && (err.message || err)) || 'خطأ');
+    try {
+        $('#app').innerHTML = rescueHTML(err);
+    } catch (e) {
+        $('#app').innerHTML = '<div class="empty" style="margin-top:40px">في مشكلة في البيانات. اقفل التطبيق وافتحه تاني.</div>';
+    }
+}
+
+async function rescueRestore() {
+    /* الأول بنصلّح الصفوف اللي شكلها غلط ونسيب باقي البيانات زي ما هي،
+       وبعدين نجرّب آخر نسخة احتياطية لو الإصلاح ماكفاش */
+    try {
+        const fixed = await DB.repairAll();
+        await loadData();
+        S.route = 'home';
+        S.ui.rescue = null;
+        render();
+        if (!S.ui.rescue) { toast(fixed ? 'اتصلح في البيانات' : 'البيانات سليمة — جرّب تفتح تاني'); return; }
+    } catch (e) { /* نكمّل على النسخة الاحتياطية */ }
+    const list = await DB.listBackups();
+    if (!list.length) { toast('مفيش نسخة احتياطية على الجهاز'); return; }
+    await DB.replaceAll(list[0].data);
+    await loadData();
+    S.route = 'home';
+    S.ui.rescue = null;
+    render();
+    if (!S.ui.rescue) toast('اترجع آخر نسخة احتياطية');
+}
+
 /* ---------- home ---------- */
 function homeHTML() {
     const tab = S.ui.dueTab || 'today';
@@ -597,7 +707,7 @@ function homeHTML() {
     const backList = returningClients();
     const none = noFollowClients();
     const q = S.ui.q.trim();
-    const match = (c) => !q || norm(c.name || '').includes(norm(q)) || String(c.phone || '').replace(/\D/g, '').includes(String(q).replace(/\D/g, ''));
+    const match = (c) => !q || norm(c.name || '').includes(norm(q)) || phoneMatch(c.phone, q);
     const dueShown = due.filter(match);
     const noneShown = none.filter(match);
     const today = todayISO();
@@ -683,13 +793,13 @@ function clientsHTML() {
     const rows = S.data.clients
         .filter((c) => (stage === 'archived' ? !!c.archivedAt : !c.archivedAt))
         .filter((c) => (stage === 'all' || stage === 'archived' || c.stage === stage))
-        .filter((c) => !q || norm(c.name || '').includes(norm(q)) || String(c.phone || '').replace(/\D/g, '').includes(String(q).replace(/\D/g, '')) || (c.areas || []).some((a) => norm(a).includes(norm(q))))
+        .filter((c) => !q || norm(c.name || '').includes(norm(q)) || phoneMatch(c.phone, q) || (c.areas || []).some((a) => norm(a).includes(norm(q))))
         .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar'));
 
     return `
     <div class="screen-head">
       <h1 class="screen-title">العملاء</h1>
-      <p class="screen-sub">${pl(activeClients().length, 'عميل واحد', 'عميلين', 'عملاء', 'عميل')}${archivedCount() ? ` · ${pl(archivedCount(), 'واحد مؤرشف', 'اتنين مؤرشفين', 'مؤرشفين', 'مؤرشف')}` : ''} · ${pl(rows.length, 'واحد ظاهر', 'اتنين ظاهرين', 'ظاهرين', 'ظاهر')}</p>
+      <p class="screen-sub">${!S.data.clients.length ? 'مفيش عملاء لسه' : `${pl(activeClients().length, 'عميل واحد', 'عميلين', 'عملاء', 'عميل')}${archivedCount() ? ` · ${pl(archivedCount(), 'واحد مؤرشف', 'اتنين مؤرشفين', 'مؤرشفين', 'مؤرشف')}` : ''} · ${pl(rows.length, 'واحد ظاهر', 'اتنين ظاهرين', 'ظاهرين', 'ظاهر')}`}</p>
     </div>
     <div class="search">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
@@ -708,9 +818,7 @@ function clientsHTML() {
 }
 
 function clientRow(c) {
-    const budget = c.budgetFrom || c.budgetTo
-        ? `${c.budgetFrom ? money(c.budgetFrom) : '—'} – ${c.budgetTo ? money(c.budgetTo) : '—'}`
-        : 'ميزانية مفتوحة';
+    const budget = budgetText(c);
     const areas = (c.areas || []).join(' · ') || 'من غير مناطق';
     const due = c.nextFollowUp ? (daysDiff(todayISO(), c.nextFollowUp) > 0 ? `<span class="chip bad">متأخر</span>` : '') : `<span class="chip neutral">بدون متابعة</span>`;
     const sent = c.lastOffer ? `<span class="chip ok">اتبعتله عرض</span>` : '';
@@ -718,7 +826,7 @@ function clientRow(c) {
     return `<button class="li" data-act="openClient" data-id="${c.id}">
       <span class="li-main">
         <span class="li-top"><span class="li-name">${esc(c.name)}</span>${stageChip(c.stage)}${due}${sent}${arch}</span>
-        <span class="li-sub">${esc(c.phone || 'من غير رقم')} · ${esc(budget)} ج.م</span>
+        <span class="li-sub">${esc(c.phone || 'من غير رقم')} · ${esc(budget)}</span>
         <span class="li-sub">${esc(areas)}</span>
       </span>
       <span class="li-side">‹</span>
@@ -828,7 +936,7 @@ function draftFromForm() {
 }
 
 function rawVal(id) { const el = $('#' + id); return el ? String(el.value || '').trim() : ''; }
-function looksNumeric(str) { return !/[^\d.,\-\s\u066B\u066C\u060C]/.test(String(str || '')); }
+function looksNumeric(str) { return !/[^\d.,\-\s\u066B\u066C\u060C\u0660-\u0669\u06F0-\u06F9]/.test(String(str || '')); }
 
 async function saveClient(id, force) {
     const d = draftFromForm();
@@ -837,7 +945,8 @@ async function saveClient(id, force) {
     if (!d.name) { fail('الاسم مطلوب.'); return; }
     const phoneRaw = rawVal('f_phone');
     if (phoneRaw && !looksNumeric(phoneRaw.replace(/[+\-()]/g, ''))) { fail('الموبايل فيه حروف — اكتب أرقام بس.'); return; }
-    if (phoneRaw && phoneRaw.replace(/\D/g, '').length < 8) { fail('رقم الموبايل قصير — 8 أرقام على الأقل.'); return; }
+    if (phoneRaw && digitsOnly(phoneRaw).length < 8) { fail('رقم الموبايل قصير — 8 أرقام على الأقل.'); return; }
+    if (d.phone) d.phone = digitsOnly(d.phone);
     for (const [id, label] of [['f_budgetFrom', 'الميزانية من'], ['f_budgetTo', 'الميزانية إلى'], ['f_deliveryBy', 'سنة الاستلام']]) {
         const raw = rawVal(id);
         if (raw && !looksNumeric(raw)) { fail(`${label}: اكتب أرقام بس من غير حروف.`); return; }
@@ -872,7 +981,7 @@ async function saveClient(id, force) {
 function clientDetailHTML(c) {
     const acts = S.data.activities.filter((a) => a.clientId === c.id).sort((a, b) => b.ts - a.ts);
     const hist = Array.isArray(c.interests) ? c.interests.slice(0, -1).reverse() : [];
-    const budget = `${c.budgetFrom ? money(c.budgetFrom) : '—'} – ${c.budgetTo ? money(c.budgetTo) : '—'} ج.م`;
+    const budget = budgetText(c);
     const archiveBox = c.archivedAt ? `<div class="verdict warn">
         <div class="verdict-head"><span class="verdict-title">مؤرشف — ${esc(c.archiveReason || 'مش مهتم دلوقتي')}</span></div>
         <p>اتأرشف ${esc(fmtDate(isoOf(c.archivedAt)))} · ${c.returnAt ? `ميعاد الرجوع ${esc(fmtDate(c.returnAt))}` : 'مفيش ميعاد رجوع'}</p>
@@ -890,7 +999,7 @@ function clientDetailHTML(c) {
       <div class="row"><span class="lab">المرحلة</span><span class="val">${stageChip(c.stage)}</span></div>
       <div class="row"><span class="lab">متابعة في</span><span class="val">${esc(c.nextFollowUp ? fmtDate(c.nextFollowUp) : 'بدون متابعة')}</span></div>
       ${c.deliveryBy ? `<div class="row"><span class="lab">سنة الاستلام</span><span class="val">${esc(c.deliveryBy)}</span></div>` : ''}
-      ${c.notes ? `<div class="row"><span class="lab">ملاحظات</span><span class="val">${esc(c.notes)}</span></div>` : ''}
+      ${c.notes ? `<div class="row note-row"><span class="lab">ملاحظات</span><span class="val">${esc(c.notes)}</span></div>` : ''}
       ${hist.length ? hist.map((h) => `<div class="row"><span class="lab">اهتمام قديم <small>${esc(fmtDate(isoOf(h.at)))}</small></span><span class="val">${esc((h.areas || []).join(' · ') || '—')}${h.types && h.types.length ? ' · ' + esc(h.types.map(typeLabel).join(' · ')) : ''}</span></div>`).join('') : ''}
       ${c.lastOffer ? `<div class="row"><span class="lab">آخر عرض اتبعت</span><span class="val">${esc(c.lastOffer.unitName)} · ${money(c.lastOffer.price)} ج.م</span></div>
       <div class="row"><span class="lab">تاريخ العرض</span><span class="val">${esc(fmtDateTime(c.lastOffer.at))}</span></div>` : ''}
@@ -1096,7 +1205,8 @@ async function saveUnit(id) {
     /* السعر اختياري: الوحدة ممكن تتسجل من غير سعر وتتكتب «السعر عند التواصل».
        بس لو اتكتب رقم لازم يكون رقم موجب. */
     if (priceRaw && (!looksNumeric(priceRaw) || !(num(priceRaw) > 0))) { fail('السعر لازم يكون رقم أكبر من صفر، أو سيبه فاضي.'); return; }
-    if (!looksNumeric(yearsRaw) || !(num(yearsRaw) > 0)) { fail('سنوات التقسيط مطلوبة.'); return; }
+    const isCash = String(num(downRaw)) === '100';
+    if (!isCash && (!looksNumeric(yearsRaw) || !(num(yearsRaw) > 0))) { fail('سنوات التقسيط مطلوبة — أو خلي المقدم 100% لو الوحدة كاش.'); return; }
     if (spaceRaw && (!looksNumeric(spaceRaw) || num(spaceRaw) <= 0)) { fail('المساحة لازم تكون رقم أكبر من صفر.'); return; }
     if (downRaw && (!looksNumeric(downRaw) || num(downRaw) < 0 || num(downRaw) > 100)) { fail('المقدم نسبة بين 0 و100%.'); return; }
     if (yearRaw && (!looksNumeric(yearRaw) || num(yearRaw) < 2024 || num(yearRaw) > 2040)) { fail('سنة التسليم بين 2024 و2040.'); return; }
@@ -1141,7 +1251,7 @@ function unitDetailHTML(u) {
       <div class="row"><span class="lab">التقسيط</span><span class="val">${esc(u.years || '—')} سنة</span></div>
       <div class="row"><span class="lab">التسليم</span><span class="val">${esc(u.deliveryYear || '—')}</span></div>
       <div class="row"><span class="lab">الحالة</span><span class="val">${statusChip(u.status)}</span></div>
-      ${u.notes ? `<div class="row"><span class="lab">ملاحظات</span><span class="val">${esc(u.notes)}</span></div>` : ''}
+      ${u.notes ? `<div class="row note-row"><span class="lab">ملاحظات</span><span class="val">${esc(u.notes)}</span></div>` : ''}
     </div>
     <div class="actions three" style="margin:12px 0 0">
       <button class="btn gold" data-act="matchUnit" data-id="${u.id}">مطابقة عملاء</button>
@@ -1215,7 +1325,7 @@ function matchUnitRow(m) {
         <span class="li-top"><span class="li-name">${esc(u.project)}</span>${bandChip(m.band)}</span>
         <span class="li-sub">${esc(u.area)} · ${esc(typeLabel(u.type))} · ${esc(u.space || '—')} م² · تسليم ${esc(u.deliveryYear || '—')}</span>
         <span class="li-sub">${priceLine(u)} · مقدم ${esc(u.down || '—')}%</span>
-        ${m.reasons.length ? `<span class="chips-row" style="margin-top:5px">${m.reasons.map((r) => `<span class="chip ${r.k === 'status' ? 'bad' : 'warn'} plain">${esc(r.t)}</span>`).join('')}</span>` : ''}
+        ${(() => { const rs = m.reasons.filter((r) => r.k !== 'status'); return rs.length ? `<span class="chips-row" style="margin-top:5px">${rs.map((r) => `<span class="chip warn plain">${esc(r.t)}</span>`).join('')}</span>` : ''; })()}
         ${u.status !== 'متاح' ? `<span class="chips-row" style="margin-top:5px">${statusChip(u.status)}</span>` : ''}
       </span>
       <span class="li-end"><span class="li-num">${m.score}</span><br><span class="li-sub">نقطة</span></span>
@@ -1228,7 +1338,7 @@ function matchClientRow(m) {
       <span class="li-main">
         <span class="li-top"><span class="li-name">${esc(c.name)}</span>${bandChip(m.band)}${stageChip(c.stage)}</span>
         <span class="li-sub">${esc((c.areas || []).join(' · ') || 'من غير مناطق')} · ${esc((c.types || []).map(typeLabel).join(' · ') || 'من غير نوع')}</span>
-        <span class="li-sub">${c.budgetFrom ? money(c.budgetFrom) : '—'} – ${c.budgetTo ? money(c.budgetTo) : '—'} ج.م</span>
+        <span class="li-sub">${esc(budgetText(c))}</span>
         ${m.reasons.length ? `<span class="chips-row" style="margin-top:5px">${m.reasons.map((r) => `<span class="chip warn plain">${esc(r.t)}</span>`).join('')}</span>` : ''}
       </span>
       <span class="li-end"><span class="li-num">${m.score}</span><br><span class="li-sub">نقطة</span></span>
@@ -1574,7 +1684,7 @@ async function openRestore() {
       <p class="hint-line">اختار النسخة اللي ترجع لها. البيانات الحالية بتتستبدل باللي في النسخة.</p>
       <div class="list">${list.map((b) => `<button class="li" data-act="restoreBackup" data-id="${b.id}">
         <span class="li-main"><span class="li-top"><span class="li-name">${esc(fmtDateTime(b.at))}</span></span>
-        <span class="li-sub">${b.counts.clients} عميل · ${b.counts.units} وحدة · ${b.counts.activities} نشاط</span></span>
+        <span class="li-sub">${pl(b.counts.clients, 'عميل واحد', 'عميلين', 'عملاء', 'عميل')} · ${pl(b.counts.units, 'وحدة واحدة', 'وحدتين', 'وحدات', 'وحدة')} · ${pl(b.counts.activities, 'نشاط واحد', 'نشاطين', 'أنشطة', 'نشاط')}</span></span>
         <span class="li-side">‹</span></button>`).join('')}</div>` : `<div class="empty" style="margin:0">مفيش نسخ احتياطية لسه.</div>`);
 }
 
@@ -1638,7 +1748,7 @@ function onImportFile(e) {
             return;
         }
         openSheet('استيراد نسخة', `
-          <p class="hint-line">الملف سليم: ${obj.clients.length} عميل · ${obj.units.length} وحدة · ${obj.activities.length} نشاط.</p>
+          <p class="hint-line">الملف سليم: ${pl(obj.clients.length, 'عميل واحد', 'عميلين', 'عملاء', 'عميل')} · ${pl(obj.units.length, 'وحدة واحدة', 'وحدتين', 'وحدات', 'وحدة')} · ${pl(obj.activities.length, 'نشاط واحد', 'نشاطين', 'أنشطة', 'نشاط')}.</p>
           <p class="hint-line">لو أكملت، البيانات الحالية بتتستبدل باللي في الملف.</p>
           <button class="btn primary block" style="margin-top:10px" data-act="doImport" data-id="pending">استبدل بالملف</button>`);
         S.ui.pendingImport = obj;
@@ -1649,13 +1759,21 @@ function onImportFile(e) {
 async function doImport() {
     const obj = S.ui.pendingImport;
     if (!obj) return;
+    const before = { clients: S.data.clients.slice(), units: S.data.units.slice(), activities: S.data.activities.slice() };
     await DB.snapshot(S.data);
-    await DB.replaceAll(obj);
-    S.ui.pendingImport = null;
-    await loadData();
-    closeSheet();
-    render();
-    toast('تم الاستيراد');
+    try {
+        await DB.replaceAll(obj);
+        await loadData();
+        S.ui.pendingImport = null;
+        closeSheet();
+        render();
+        toast('تم الاستيراد');
+    } catch (e) {
+        try { await DB.replaceAll(before); await loadData(); render(); } catch (e2) { /* النسخة المحلية لسه موجودة */ }
+        S.ui.pendingImport = null;
+        openSheet('الاستيراد مرفوض', `<div class="empty" style="margin:0">مقدرتش أحفظ الملف على الجهاز.</div>
+          <p class="note">البيانات القديمة رجعت زي ما كانت، مفيش حاجة اتغيرت.</p>`);
+    }
 }
 
 /* ---------- client lifecycle: archive, return date, phone match, interests ---------- */
@@ -2078,6 +2196,9 @@ function onClick(e) {
         case 'snapshotNow': snapshotNow(); break;
         case 'openRestore': openRestore(); break;
         case 'restoreBackup': restoreBackup(id); break;
+        case 'rescueRestore': rescueRestore(); break;
+        case 'rescueExport': exportJson(); break;
+        case 'rescueReload': location.reload(); break;
         case 'pickImport': pickImport(); break;
         case 'doImport': doImport(); break;
         case 'openClear': openClear(); break;
