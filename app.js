@@ -458,15 +458,6 @@
     return `<div class="seg" role="group">${options.map(o =>
       `<button type="button" data-seg="${k}" data-scope="${scope}" data-v="${o.v}" aria-pressed="${st[k] === o.v}">${o.t}</button>`).join('')}</div>`;
   }
-  function slider(k, scope, min, max, step, label, fmt) {
-    const v = Number(num(state[scope][k])) || 0;
-    const p = ((v - min) / (max - min)) * 100;
-    return `<div class="field">
-      <div class="field-top"><span class="field-label">${label}</span><span class="field-value" data-sliderval="${scope}.${k}">${fmt ? fmt(v) : v}</span></div>
-      <input type="range" min="${min}" max="${max}" step="${step}" value="${v}" data-range="${scope}.${k}" style="--p:${clamp(p, 0, 100)}%">
-      <div class="ticks"><span>${min}</span><span>${max}</span></div>
-    </div>`;
-  }
   function toggle(k, scope, label) {
     return `<div class="toggle-row"><span class="t-label">${label}</span>
       <button type="button" class="switch" role="switch" data-toggle="${scope}.${k}" aria-checked="${!!state[scope][k]}" aria-label="${label}"></button></div>`;
@@ -546,11 +537,11 @@
       <div class="card-head"><h2 class="card-title">الفوائد والزيادة</h2><span class="card-hint">افتراضي: بدون</span></div>
       ${toggle('useInterest', 'plan', 'فايدة على الرصيد')}
       <div class="switch-panel ${p.useInterest ? 'open' : ''}" data-panel="plan.useInterest">
-        ${slider('interestPct', 'plan', 0, 30, 0.5, 'الفايدة السنوية', v => v + '%')}
+        ${fieldNumber('interestPct', 'الفايدة السنوية', 'plan', { step: 0.5, min: 0, max: 30, suffix: '%', ph: '12' })}
       </div>
       ${toggle('useEsc', 'plan', 'زيادة سنوية على القسط')}
       <div class="switch-panel ${p.useEsc ? 'open' : ''}" data-panel="plan.useEsc">
-        ${slider('escalationPct', 'plan', 0, 30, 0.5, 'نسبة الزيادة كل سنة', v => v + '%')}
+        ${fieldNumber('escalationPct', 'نسبة الزيادة كل سنة', 'plan', { step: 0.5, min: 0, max: 30, suffix: '%', ph: '10' })}
       </div>
     </section>
 
@@ -911,14 +902,14 @@
       <div class="card-head"><h2 class="card-title">الإيجار</h2><span class="card-hint">سنوي</span></div>
       ${fieldMoney('rent', 'الإيجار السنوي المتوقع', 'inv')}
       ${fieldNumber('rentGrowth', 'زيادة الإيجار السنوية', 'inv', { step: 0.5, min: 0, max: 50, suffix: '%', ph: '10' })}
-      ${slider('vacancyMonths', 'inv', 0, 12, 1, 'شهور فراغ في السنة', v => v + ' شهر')}
+      ${fieldNumber('vacancyMonths', 'شهور فراغ في السنة', 'inv', { step: 1, min: 0, max: 12, suffix: 'شهر', ph: '1' })}
       ${fieldMoney('annualCosts', 'مصاريف سنوية', 'inv', { hint: 'صيانة وضرائب' })}
     </section>
 
     <section class="card">
       <div class="card-head"><h2 class="card-title">الخروج</h2><span class="card-hint">بيع الوحدة</span></div>
-      ${slider('growth', 'inv', 0, 30, 1, 'نمو السعر السنوي', v => v + '%')}
-      ${slider('exitYear', 'inv', 1, 15, 1, 'سنة الخروج', v => 'سنة ' + v)}
+      ${fieldNumber('growth', 'نمو السعر السنوي', 'inv', { step: 1, min: 0, max: 30, suffix: '%', ph: '10' })}
+      ${fieldNumber('exitYear', 'سنة الخروج', 'inv', { step: 1, min: 1, max: 15, suffix: 'سنة', ph: '5' })}
       ${toggle('usePlan', 'inv', 'الكاش = المقدم والرسوم من الخطة')}
     </section>
 
@@ -1260,24 +1251,31 @@
         syncAreas(t.dataset.k, t.value);
       }
       save(t.dataset.scope, state[t.dataset.scope]);
-      if (t.type !== 'range') update();
-      return;
-    }
-    if (t.dataset.range) {
-      const [scope, key] = t.dataset.range.split('.');
-      state[scope][key] = t.value;
-      const p = ((t.value - t.min) / (t.max - t.min)) * 100;
-      t.style.setProperty('--p', clamp(p, 0, 100) + '%');
-      const label = document.querySelector(`[data-sliderval="${scope}.${key}"]`);
-      if (label) label.textContent = (t.dataset.fmt === 'pct' ? t.value + '%' : t.value);
-      save(scope, state[scope]);
       update();
+      return;
     }
   }
 
   function onBlurFormat(e) {
     const t = e.target;
-    if (!t || !t.dataset || !t.dataset.k || t.type === 'range' || t.type === 'date') return;
+    if (!t || !t.dataset || !t.dataset.k || t.type === 'date') return;
+    if (t.type === 'number') {
+      if (t.value === '') { update(); return; }
+      const n = num(t.value);
+      if (!Number.isFinite(n)) return;
+      const lo = t.min !== '' ? Number(t.min) : null;
+      const hi = t.max !== '' ? Number(t.max) : null;
+      let v = n;
+      if (lo !== null && v < lo) v = lo;
+      if (hi !== null && v > hi) v = hi;
+      if (v !== n) {
+        t.value = String(v);
+        state[t.dataset.scope][t.dataset.k] = t.value;
+        save(t.dataset.scope, state[t.dataset.scope]);
+      }
+      update();
+      return;
+    }
     if (!t.dataset.money) return;
     const n = num(t.value);
     if (Number.isFinite(n)) t.value = nf0.format(n);
