@@ -43,6 +43,15 @@ function budgetText(c) {
     return 'ميزانية مفتوحة';
 }
 
+/* صيغة عدد الأيام بالعربي: يوم / يومين / ٣ أيام / ١١ يوم */
+const arDays = (n) => {
+    const c = Number(n) || 0;
+    if (c === 1) return 'يوم';
+    if (c === 2) return 'يومين';
+    if (c >= 3 && c <= 10) return `${c} أيام`;
+    return `${c} يوم`;
+};
+
 const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const parseISO = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '')); return m ? new Date(+m[1], +m[2] - 1, +m[3], 12) : null; };
 const addDays = (iso, n) => { const d = parseISO(iso) || new Date(); d.setDate(d.getDate() + n); return isoDate(d); };
@@ -789,7 +798,7 @@ function lastTouchOf(clientId) {
 function homeRow(c, today) {
     const late = c.nextFollowUp ? daysDiff(today, c.nextFollowUp) : null;
     const badge = c.nextFollowUp
-        ? (late > 0 ? `<span class="chip bad">متأخر ${late} يوم</span>` : late === 0 ? `<span class="chip ok">النهاردة</span>` : `<span class="chip neutral">${esc(fmtDate(c.nextFollowUp))}</span>`)
+        ? (late > 0 ? `<span class="chip bad">متأخر ${arDays(late)}</span>` : late === 0 ? `<span class="chip ok">النهاردة</span>` : `<span class="chip neutral">${esc(fmtDate(c.nextFollowUp))}</span>`)
         : `<span class="chip neutral">بدون متابعة</span>`;
     const interest = [
         c.budgetTo ? `لحد ${money(c.budgetTo)}` : (c.budgetFrom ? `من ${money(c.budgetFrom)}` : ''),
@@ -1879,7 +1888,7 @@ function returningClients() {
 
 function backRow(c, today) {
     const late = daysDiff(today, c.returnAt);
-    const badge = late > 0 ? `<span class="chip warn">مستني من ${late} يوم</span>` : `<span class="chip ok">رجوع النهاردة</span>`;
+    const badge = late > 0 ? `<span class="chip warn">مستني من ${arDays(late)}</span>` : `<span class="chip ok">رجوع النهاردة</span>`;
     return `<button class="li" data-act="openClient" data-id="${c.id}">
       <span class="li-main">
         <span class="li-top"><span class="li-name">${esc(c.name)}</span>${badge}</span>
