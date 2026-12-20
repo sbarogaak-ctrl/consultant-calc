@@ -6,6 +6,7 @@ function render() {
   const app = document.getElementById('app');
   if (VIEW.clientId) app.innerHTML = clientCardHTML(VIEW.clientId);
   else if (VIEW.tab === 'today') app.innerHTML = todayHTML();
+  else if (VIEW.tab === 'team') app.innerHTML = teamHTML();
   else if (VIEW.tab === 'clients') app.innerHTML = clientsHTML();
   else app.innerHTML = reportsHTML();
   document.querySelectorAll('.tabbar button').forEach((b) => {
@@ -40,6 +41,39 @@ function todayHTML() {
   if (today.length) h += '<div class="sec"><h2>النهاردة</h2><span class="c">' + today.length + '</span></div><div class="list">' + today.map(rowHTML).join('') + '</div>';
   if (fresh.length) h += '<div class="sec"><h2>لسه ما اتواصلش</h2><span class="c">' + fresh.length + '</span></div><div class="list">' + fresh.map(rowHTML).join('') + '</div>';
   if (!due.length && !today.length && !fresh.length) h += '<div class="empty">مفيش حاجة مستحقة. تمام.</div>';
+  return h;
+}
+
+function teamHTML() {
+  const now = nowISO();
+  let h = headerHTML('التيم', 'مين واقف فين دلوقتي');
+  const rows = S.users.map((u) => {
+    const open = S.clients.filter((c) => c.owner === u && ['new','contacted','meeting','waiting'].indexOf(c.stage) >= 0);
+    const late = open.filter((c) => ['late','pull'].indexOf(deadlineState(c).state) >= 0);
+    const blocked = S.blocked && S.blocked[u] && S.blocked[u] > now;
+    return { u: u, open: open.length, late: late.length, blocked: blocked, list: late };
+  });
+  h += '<div class="list">' + rows.map((r) =>
+    '<div class="row"><div class="main"><div class="nm">' + esc(r.u) + (r.blocked ? ' · موقوف' : '') + '</div>' +
+    '<div class="meta"><span>' + r.open + ' عميل مفتوح</span><span class="dot"></span><span>' + r.late + ' عدّى المهلة</span></div></div>' +
+    '<span class="pill ' + (r.late ? 'late' : '') + '">' + (r.late ? 'متأخر' : 'تمام') + '</span></div>').join('') + '</div>';
+  const lateAll = S.clients.filter((c) => c.owner && ['late','pull'].indexOf(deadlineState(c).state) >= 0);
+  h += '<div class="sec"><h2>عدّوا المهلة</h2><span class="c">' + lateAll.length + '</span></div>';
+  h += '<div class="list">' + (lateAll.length ? lateAll.map((c) => {
+    const st = deadlineState(c);
+    return '<div class="row"><div class="main"><div class="nm">' + esc(c.name) + '</div>' +
+      '<div class="meta"><span>' + esc(c.owner) + '</span><span class="dot"></span><span>' +
+      (st.kind === 'first' ? 'أول تواصل' : st.kind === 'reply' ? 'رد مستحق' : 'متابعة') + ' · متأخر ' +
+      (st.lateBy || 0) + ' دقيقة عمل</span></div></div>' +
+      '<button class="pill late" onclick="pullToMe(\'' + c.id + '\')">اسحب</button></div>';
+  }).join('') : '<div class="empty">مفيش حد عدّى المهلة.</div>') + '</div>';
+  const pool = S.clients.filter((c) => !c.owner && ['new','contacted','meeting','waiting'].indexOf(c.stage) >= 0);
+  h += '<div class="sec"><h2>البول</h2><span class="c">' + pool.length + '</span></div>';
+  h += '<div class="list">' + (pool.length ? pool.map((c) =>
+    '<div class="row"><div class="main"><div class="nm">' + esc(c.name) + '</div>' +
+    '<div class="meta"><span>' + esc(c.area) + '</span><span class="dot"></span><span>' + esc(c.campaign || 'بدون كامبين') + '</span></div></div>' +
+    '<button class="pill new" onclick="claimFromPool(\'' + c.id + '\')">خده</button></div>').join('')
+    : '<div class="empty">البول فاضي.</div>') + '</div>';
   return h;
 }
 
@@ -213,6 +247,7 @@ async function saveNewClient() {
   };
   S.clients.push(c);
   if (c.campaign && S.campaigns.indexOf(c.campaign) < 0) S.campaigns.push(c.campaign);
+  if (c.owner === '' && S.users.length) await autoAssign(c);
   await persist('addClient');
   closeSheet();
   openClient(c.id);
@@ -228,10 +263,10 @@ async function saveNewClient() {
   };
   try {
     const st = await DB.read();
-    if (st && st.clients) S = st;
-    else { S = seed(); await persist('seed'); }
+    if (st && st.clients) S = normalize(st);
+    else { S = normalize(seed()); await persist('seed'); }
   } catch (e) {
-    S = seed();
+    S = normalize(seed());
   }
   // روابط مباشرة: #t=clients أو #c=0 (ترتيب العميل)
   const h = location.hash || '';
@@ -242,4 +277,8 @@ async function saveNewClient() {
     VIEW.tab = h.slice(3);
   }
   render();
+  try { await runEngine(); render(); } catch (e) {}
+  setInterval(async () => {
+    try { const ch = await runEngine(); if (ch) render(); } catch (e) {}
+  }, 60000);
 })();
