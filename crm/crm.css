@@ -95,7 +95,7 @@ a{color:inherit}
 .li:last-child{border-bottom:0}
 .li-main{flex:1;min-width:0}
 .li-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.li-name{font-size:14px;font-weight:600;white-space:nowrap}
+.li-name{font-size:14px;font-weight:600;min-width:0;overflow-wrap:anywhere}
 .li-sub{margin-top:2px;font-size:11.5px;color:var(--cream-3);line-height:1.45}
 .li-end{flex:0 0 auto;text-align:end}
 .li-num{font-family:var(--f-num);font-size:13.5px;font-weight:600;direction:ltr;white-space:nowrap}
@@ -194,7 +194,8 @@ textarea.txt:focus{border-color:rgba(201,164,105,.7)}
 .row:last-child{border-bottom:0}
 .row .lab{color:var(--cream-2);flex:1;min-width:0}
 .row .lab small{display:block;font-size:10.5px;color:var(--cream-4);margin-top:2px;line-height:1.4}
-.row .val{font-weight:600;color:var(--cream);white-space:nowrap;font-variant-numeric:tabular-nums}
+.row .val{font-weight:600;color:var(--cream);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;text-align:end}
+.row .val.money{white-space:nowrap;overflow-wrap:normal}
 .row .val.money{direction:ltr}
 .row .val .u{font-size:10.5px;color:var(--gold);margin-inline-start:3px;font-weight:600}
 .row.strong .val{color:var(--gold-2)}
@@ -232,7 +233,7 @@ textarea.txt:focus{border-color:rgba(201,164,105,.7)}
 .sheet.open{transform:none}
 .sheet-grip{width:44px;height:4px;border-radius:99px;background:var(--line-3);margin:8px auto 2px;flex:0 0 auto}
 .sheet-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 16px 8px;flex:0 0 auto}
-.sheet-title{margin:0;font-size:15.5px;font-weight:700;white-space:nowrap}
+.sheet-title{margin:0;font-size:15.5px;font-weight:700;min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sheet-body{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 16px calc(20px + env(safe-area-inset-bottom))}
 .sheet-close{flex:0 0 auto;width:32px;height:32px;border-radius:10px;border:1px solid var(--line-2);background:transparent;color:var(--cream-2);font-size:18px;line-height:1;cursor:pointer}
 @media(min-width:560px){.sheet{max-width:520px;margin:0 auto;inset-inline:0}}

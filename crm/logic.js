@@ -194,6 +194,12 @@ export const BANDS = [
 export function scoreUnitForClient(client, unit) {
     const reasons = [];
     let score = 100;
+    const hasAreas = Array.isArray(client.areas) && client.areas.length > 0;
+    const hasTypes = Array.isArray(client.types) && client.types.length > 0;
+    const hasBudget = Number(client.budgetFrom) > 0 || Number(client.budgetTo) > 0;
+    if (!hasAreas && !hasTypes && !hasBudget) {
+        return { score: 0, reasons: [{ k: 'empty', t: 'بيانات العميل ناقصة' }], areaMatch: null, typeMatch: null, band: { min: 0, key: 'none', label: 'ناقص بيانات', cls: 'neutral' } };
+    }
 
     const clientAreas = Array.isArray(client.areas) ? client.areas : [];
     const areaMatch = clientAreas.length ? clientAreas.includes(unit.area) : null;
@@ -209,7 +215,8 @@ export function scoreUnitForClient(client, unit) {
     if (to > 0 && price > to) {
         const over = (price - to) / to;
         score -= Math.min(30, Math.round(over * 100));
-        reasons.push({ k: 'budget', t: `فوق الميزانية ${Math.round(over * 100)}%` });
+        const shown = Math.round(over * 100);
+        reasons.push({ k: 'budget', t: `فوق الميزانية ${shown > 300 ? '+300' : shown}%` });
     }
     if (price > 0 && from > 0 && price < from * 0.7) {
         score -= 12;

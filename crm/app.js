@@ -7,7 +7,7 @@ import { planCalc, num, isoDate } from '../calc-engine.js';
 import * as SYNC from './sync.js';
 import {
     AREAS, TYPES, STAGES, UNIT_STATUS, PURPOSES, PAY_METHODS, TOUCH_TYPES,
-    typeLabel, stageLabel, parseQuery, filterUnits,
+    typeLabel, stageLabel, parseQuery, filterUnits, norm,
     matchUnitsForClient, matchClientsForUnit, bandFor, scoreUnitForClient, BANDS
 } from './logic.js';
 
@@ -18,6 +18,15 @@ const nf0 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 const money = (n) => (Number.isFinite(Number(n)) && Number(n) > 0 ? nf0.format(Math.round(Number(n))) : '—');
 const pad = (n) => String(n).padStart(2, '0');
 const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+
+function pl(n, one, two, few, many) {
+    const c = Number(n) || 0;
+    if (c === 0) return `لا ${many}`;
+    if (c === 1) return one;
+    if (c === 2) return two;
+    if (c >= 3 && c <= 10) return `${c} ${few}`;
+    return `${c} ${many}`;
+}
 
 const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const parseISO = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '')); return m ? new Date(+m[1], +m[2] - 1, +m[3], 12) : null; };
@@ -44,6 +53,7 @@ const S = {
     calc: {
         price: '', downMode: 'percent', down: '30', years: '5', freq: 'monthly',
         useInterest: false, interestPct: '10', useEsc: false, escalationPct: '10', balloon: '0', deliveryYear: '',
+        maintenancePct: '', clubFee: '0', otherFees: '0',
         contractDate: todayISO(), firstDate: addMonthsISO(todayISO(), 1), deliveryDate: addMonthsISO(todayISO(), 18)
     },
     meta: { lastBackupAt: null, schema: DB.SCHEMA },
@@ -106,6 +116,8 @@ const dueClients = (tab) => {
         .sort((a, b) => (a.nextFollowUp < b.nextFollowUp ? -1 : a.nextFollowUp > b.nextFollowUp ? 1 : 0));
 };
 const noFollowClients = () => S.data.clients.filter((c) => !c.archivedAt && !c.nextFollowUp);
+const activeClients = () => S.data.clients.filter((c) => !c.archivedAt);
+const archivedCount = () => S.data.clients.filter((c) => !!c.archivedAt).length;
 const reservedCount = () => S.data.units.filter((u) => u.status === 'محجوز' || u.status === 'مباع').length;
 
 /* ---------- header / tabbar ---------- */
@@ -202,13 +214,13 @@ function lockHTML() {
 
     if (m === 'setup') {
         return shell('', 'أول مرة تفتح التطبيق — حدد كود تدخله كل مرة.', `
-          <div class="field"><div class="field-top"><span class="field-label">الكود الجديد</span><span class="field-label">٤ لـ ٦ أرقام</span></div>
+          <div class="field"><div class="field-top"><span class="field-label">الكود الجديد</span><span class="field-label">4 لـ 6 أرقام</span></div>
             <span class="input-wrap"><input class="num" id="lockCode" type="password" inputmode="numeric" maxlength="6" placeholder="••••" autocomplete="off"></span></div>
           <div class="field"><div class="field-top"><span class="field-label">تأكيد الكود</span></div>
             <span class="input-wrap"><input class="num" id="lockCode2" type="password" inputmode="numeric" maxlength="6" placeholder="••••" autocomplete="off"></span></div>
           <p class="err-line" id="lockErr" ${S.lock.err ? '' : 'hidden'}>${esc(S.lock.err || '')}</p>
           <button class="btn primary block" data-act="saveCode">التالي — كود الاسترجاع</button>
-          <div class="warn-box">بعد الكود هتاخد كود استرجاع ٨ خانات. من غيره مفيش طريقة ترجع لو نسيت الكود، غير نسخة درايف. وهذا قفل شاشة على الجهاز، مش تشفير للبيانات.</div>`);
+          <div class="warn-box">بعد الكود هتاخد كود استرجاع 8 خانات. من غيره مفيش طريقة ترجع لو نسيت الكود، غير نسخة درايف. وهذا قفل شاشة على الجهاز، مش تشفير للبيانات.</div>`);
     }
 
     if (m === 'recovery') {
@@ -227,7 +239,7 @@ function lockHTML() {
     if (m === 'forgot') {
         const canGoogle = SYNC.configured() && !!S.lock.googleLinked;
         return shell('', 'ارجع لحسابك — كود الاسترجاع الأول، وبعده جوجل.', `
-          <div class="field"><div class="field-top"><span class="field-label">كود الاسترجاع</span><span class="field-label">٨ خانات — بيشتغل أوفلاين</span></div>
+          <div class="field"><div class="field-top"><span class="field-label">كود الاسترجاع</span><span class="field-label">8 خانات — بيشتغل أوفلاين</span></div>
             <span class="input-wrap"><input class="num" id="recInput" type="text" inputmode="latin" maxlength="9" placeholder="XXXX-XXXX" autocomplete="off" style="direction:ltr;text-align:center;letter-spacing:2px"></span></div>
           <p class="err-line" id="lockErr" ${S.lock.err ? '' : 'hidden'}>${esc(S.lock.err || '')}</p>
           <button class="btn primary block" data-act="doRecover">تحقق وحدد كود جديد</button>
@@ -240,7 +252,7 @@ function lockHTML() {
 
     if (m === 'reset') {
         return shell('', S.lock.fromDrive ? 'البيانات رجعت من درايف — حدد كود جديد.' : 'حدد كود جديد، والبيانات زي ما هي.', `
-          <div class="field"><div class="field-top"><span class="field-label">الكود الجديد</span><span class="field-label">٤ لـ ٦ أرقام</span></div>
+          <div class="field"><div class="field-top"><span class="field-label">الكود الجديد</span><span class="field-label">4 لـ 6 أرقام</span></div>
             <span class="input-wrap"><input class="num" id="lockCode" type="password" inputmode="numeric" maxlength="6" placeholder="••••" autocomplete="off"></span></div>
           <div class="field"><div class="field-top"><span class="field-label">تأكيد الكود</span></div>
             <span class="input-wrap"><input class="num" id="lockCode2" type="password" inputmode="numeric" maxlength="6" placeholder="••••" autocomplete="off"></span></div>
@@ -269,7 +281,7 @@ async function saveCode() {
     const c1 = (($('#lockCode') || {}).value || '').trim();
     const c2 = (($('#lockCode2') || {}).value || '').trim();
     const err = $('#lockErr');
-    if (!/^[0-9]{4,6}$/.test(c1)) { err.hidden = false; err.textContent = 'الكود لازم يكون ٤ لـ ٦ أرقام.'; return; }
+    if (!/^[0-9]{4,6}$/.test(c1)) { err.hidden = false; err.textContent = 'الكود لازم يكون 4 لـ 6 أرقام.'; return; }
     if (c1 !== c2) { err.hidden = false; err.textContent = 'الكودين مش زي بعض.'; return; }
     const salt = randomSalt();
     const recCode = genRecoveryCode();
@@ -312,6 +324,8 @@ async function doUnlock() {
         S.lock.mode = 'open';
         S.lock.err = '';
         S.lock.attempts = 0;
+        S.lock.until = 0;
+        await DB.setMeta('lockGuard', null);
         await loadData();
         render();
         return;
@@ -320,10 +334,11 @@ async function doUnlock() {
     if (S.lock.attempts >= 5) {
         S.lock.until = Date.now() + 30000;
         S.lock.attempts = 0;
-        S.lock.err = 'كود غلط ٥ مرات — استنى ٣٠ ثانية.';
+        S.lock.err = 'كود غلط 5 مرات — استنى 30 ثانية.';
     } else {
         S.lock.err = `كود غلط — فاضل ${5 - S.lock.attempts} محاولات قبل الانتظار.`;
     }
+    await DB.setMeta('lockGuard', { n: S.lock.attempts, until: S.lock.until });
     render();
 }
 
@@ -336,7 +351,7 @@ function openForgot() {
 async function doRecover() {
     const raw = (($('#recInput') || {}).value || '');
     const code = normRecovery(raw);
-    if (code.length !== 8) { S.lock.err = 'كود الاسترجاع ٨ خانات.'; render(); return; }
+    if (code.length !== 8) { S.lock.err = 'كود الاسترجاع 8 خانات.'; render(); return; }
     const h = await hashCode(code, S.lock.recSalt);
     if (h !== S.lock.recHash) { S.lock.err = 'كود الاسترجاع غلط.'; render(); return; }
     S.lock.recovered = true;
@@ -349,7 +364,7 @@ async function saveReset() {
     const c1 = (($('#lockCode') || {}).value || '').trim();
     const c2 = (($('#lockCode2') || {}).value || '').trim();
     const err = $('#lockErr');
-    if (!/^[0-9]{4,6}$/.test(c1)) { err.hidden = false; err.textContent = 'الكود لازم يكون ٤ لـ ٦ أرقام.'; return; }
+    if (!/^[0-9]{4,6}$/.test(c1)) { err.hidden = false; err.textContent = 'الكود لازم يكون 4 لـ 6 أرقام.'; return; }
     if (c1 !== c2) { err.hidden = false; err.textContent = 'الكودين مش زي بعض.'; return; }
     const salt = randomSalt();
     const recCode = genRecoveryCode();
@@ -400,7 +415,7 @@ async function recoverWithGoogle() {
 
 function wipeFromLock() {
     openSheet('مسح البيانات والبدء من جديد', `
-      <p class="hint-line">ده بيمسح كل العملاء والوحدات وسجل النشاط من الجهاز، وكمان الكود وكود الاسترجاع. مفيش رجوع إلا من نسخة درايف أو ملف صدّرته.</p>
+      <p class="hint-line">ده بيمسح كل العملاء والوحدات وسجل النشاط من الجهاز، وكمان الكود وكود الاسترجاع. قبل المسح بتتعمل نسخة محلية على نفس الجهاز، فلو رجعت للتطبيق تقدر ترجع منها. وبرضه فيه نسخة درايف لو كنت رابط، وأي ملف صدّرته.</p>
       <div class="field"><div class="field-top"><span class="field-label">اكتب كلمة «مسح» للتأكيد</span></div>
         <span class="input-wrap"><input class="num txt-ar" id="wipeWord" type="text" autocomplete="off"></span></div>
       <p class="err-line" id="wipeErr" hidden></p>
@@ -411,6 +426,7 @@ function wipeFromLock() {
 async function doWipeFromLock() {
     const w = (($('#wipeWord') || {}).value || '').trim();
     if (w !== 'مسح') { const e = $('#wipeErr'); e.hidden = false; e.textContent = 'اكتب كلمة «مسح» بالظبط.'; return; }
+    await DB.snapshot(S.data);
     await DB.clearAll();
     for (const k of ['lockSalt', 'lockHash', 'recSalt', 'recHash', 'googleLinked', 'bioOn', 'bioCredId']) await DB.setMeta(k, null);
     S.lock = { mode: 'setup', salt: null, hash: null, attempts: 0, until: 0, err: '', pending: null, bioOn: false, bioAvailable: S.lock.bioAvailable, useCode: false, googleLinked: false };
@@ -471,6 +487,13 @@ async function bioUnlock() {
         S.lock.mode = 'open';
         S.lock.err = '';
         S.lock.useCode = false;
+    const guard = await DB.getMeta('lockGuard', null);
+    if (guard && typeof guard === 'object') {
+        S.lock.attempts = Number(guard.n) || 0;
+        S.lock.until = Number(guard.until) || 0;
+    }
+    const draft = await DB.getMeta('calcDraft', null);
+    if (draft && typeof draft === 'object') S.calc = Object.assign(S.calc, draft);
         await loadData();
         render();
     } catch (e) {
@@ -516,7 +539,7 @@ function openChangeCode() {
     openSheet('تغيير الكود', `
       <div class="field"><div class="field-top"><span class="field-label">الكود الحالي</span></div>
         <span class="input-wrap"><input class="num" id="cc_old" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></span></div>
-      <div class="field"><div class="field-top"><span class="field-label">الكود الجديد</span><span class="field-label">٤ لـ ٦ أرقام</span></div>
+      <div class="field"><div class="field-top"><span class="field-label">الكود الجديد</span><span class="field-label">4 لـ 6 أرقام</span></div>
         <span class="input-wrap"><input class="num" id="cc_new" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></span></div>
       <div class="field"><div class="field-top"><span class="field-label">تأكيد الكود الجديد</span></div>
         <span class="input-wrap"><input class="num" id="cc_new2" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></span></div>
@@ -531,7 +554,7 @@ async function doChangeCode() {
     const n2 = (($('#cc_new2') || {}).value || '').trim();
     const err = $('#ccErr');
     if (await hashCode(oldC, S.lock.salt) !== S.lock.hash) { err.hidden = false; err.textContent = 'الكود الحالي غلط.'; return; }
-    if (!/^[0-9]{4,6}$/.test(n1)) { err.hidden = false; err.textContent = 'الكود الجديد لازم ٤ لـ ٦ أرقام.'; return; }
+    if (!/^[0-9]{4,6}$/.test(n1)) { err.hidden = false; err.textContent = 'الكود الجديد لازم 4 لـ 6 أرقام.'; return; }
     if (n1 !== n2) { err.hidden = false; err.textContent = 'الكودين الجداد مش زي بعض.'; return; }
     const salt = randomSalt();
     const hash = await hashCode(n1, salt);
@@ -574,7 +597,7 @@ function homeHTML() {
     const backList = returningClients();
     const none = noFollowClients();
     const q = S.ui.q.trim();
-    const match = (c) => !q || String(c.name || '').includes(q) || String(c.phone || '').includes(q);
+    const match = (c) => !q || norm(c.name || '').includes(norm(q)) || String(c.phone || '').replace(/\D/g, '').includes(String(q).replace(/\D/g, ''));
     const dueShown = due.filter(match);
     const noneShown = none.filter(match);
     const today = todayISO();
@@ -586,8 +609,8 @@ function homeHTML() {
     </div>
 
     <div class="stats">
-      <div class="stat"><span class="k">عملاء</span><span class="v">${S.data.clients.length}</span></div>
-      <div class="stat gold"><span class="k">متابعات النهاردة</span><span class="v" data-out="dueCount">${due.length}</span></div>
+      <div class="stat"><span class="k">عملاء${archivedCount() ? ` · ${archivedCount()} مؤرشف` : ''}</span><span class="v">${activeClients().length}</span></div>
+      <div class="stat gold"><span class="k">متابعات ${DUE_TABS.find((x) => x.k === tab).t}</span><span class="v" data-out="dueCount">${due.length}</span></div>
       <div class="stat"><span class="k">وحدات</span><span class="v">${S.data.units.length}</span></div>
       <div class="stat"><span class="k">حجز وقفل</span><span class="v">${reservedCount()}</span></div>
     </div>
@@ -660,13 +683,13 @@ function clientsHTML() {
     const rows = S.data.clients
         .filter((c) => (stage === 'archived' ? !!c.archivedAt : !c.archivedAt))
         .filter((c) => (stage === 'all' || stage === 'archived' || c.stage === stage))
-        .filter((c) => !q || String(c.name || '').includes(q) || String(c.phone || '').includes(q) || (c.areas || []).some((a) => a.includes(q)))
+        .filter((c) => !q || norm(c.name || '').includes(norm(q)) || String(c.phone || '').replace(/\D/g, '').includes(String(q).replace(/\D/g, '')) || (c.areas || []).some((a) => norm(a).includes(norm(q))))
         .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar'));
 
     return `
     <div class="screen-head">
       <h1 class="screen-title">العملاء</h1>
-      <p class="screen-sub">${S.data.clients.length} عميل · ${rows.length} ظاهرين</p>
+      <p class="screen-sub">${pl(activeClients().length, 'عميل واحد', 'عميلين', 'عملاء', 'عميل')}${archivedCount() ? ` · ${pl(archivedCount(), 'واحد مؤرشف', 'اتنين مؤرشفين', 'مؤرشفين', 'مؤرشف')}` : ''} · ${pl(rows.length, 'واحد ظاهر', 'اتنين ظاهرين', 'ظاهرين', 'ظاهر')}</p>
     </div>
     <div class="search">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
@@ -678,7 +701,9 @@ function clientsHTML() {
       <button class="f" data-stage="archived" aria-pressed="${stage === 'archived'}">مؤرشف</button>
     </div>
     ${rows.length ? `<section class="card"><div class="list">${rows.map(clientRow).join('')}</div></section>`
-        : `<div class="empty">مفيش عملاء بالفلتر ده.<br>ابدأ بزرار «عميل جديد» تحت.</div>`}
+        : (S.data.clients.length
+            ? `<div class="empty">مفيش عملاء بالفلتر ده.<br>جرّب «الكل» أو غيّر البحث.</div>`
+            : `<div class="empty">مفيش عملاء لسه.<br>ابدأ بزرار «عميل جديد» تحت.</div>`)}
     <button class="fab" data-act="newClient"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 5v14M5 12h14"/></svg>عميل جديد</button>`;
 }
 
@@ -802,10 +827,23 @@ function draftFromForm() {
     };
 }
 
+function rawVal(id) { const el = $('#' + id); return el ? String(el.value || '').trim() : ''; }
+function looksNumeric(str) { return !/[^\d.,\-\s\u066B\u066C\u060C]/.test(String(str || '')); }
+
 async function saveClient(id, force) {
     const d = draftFromForm();
     const err = $('#formErr');
-    if (!d.name) { err.hidden = false; err.textContent = 'الاسم مطلوب.'; return; }
+    const fail = (msg) => { err.hidden = false; err.textContent = msg; };
+    if (!d.name) { fail('الاسم مطلوب.'); return; }
+    const phoneRaw = rawVal('f_phone');
+    if (phoneRaw && !looksNumeric(phoneRaw.replace(/[+\-()]/g, ''))) { fail('الموبايل فيه حروف — اكتب أرقام بس.'); return; }
+    if (phoneRaw && phoneRaw.replace(/\D/g, '').length < 8) { fail('رقم الموبايل قصير — 8 أرقام على الأقل.'); return; }
+    for (const [id, label] of [['f_budgetFrom', 'الميزانية من'], ['f_budgetTo', 'الميزانية إلى'], ['f_deliveryBy', 'سنة الاستلام']]) {
+        const raw = rawVal(id);
+        if (raw && !looksNumeric(raw)) { fail(`${label}: اكتب أرقام بس من غير حروف.`); return; }
+        if (raw && num(raw) < 0) { fail(`${label}: الرقم مينفعش يكون سالب.`); return; }
+    }
+    if (d.budgetFrom && d.budgetTo && Number(d.budgetFrom) > Number(d.budgetTo)) { fail('الميزانية من أكبر من الميزانية إلى.'); return; }
 
     // the same phone number is the same person: never a second card
     if (!id && !force) {
@@ -858,18 +896,19 @@ function clientDetailHTML(c) {
       <div class="row"><span class="lab">تاريخ العرض</span><span class="val">${esc(fmtDateTime(c.lastOffer.at))}</span></div>` : ''}
     </div>
     <div class="actions three" style="margin:12px 0 0">
-      <button class="btn ghost" data-act="waClient" data-id="${c.id}">واتساب</button>
+      ${c.phone ? `<button class="btn ghost" data-act="waClient" data-id="${c.id}">واتساب</button>
       <button class="btn ghost" data-act="callClient" data-id="${c.id}">اتصال</button>
-      <button class="btn ghost" data-act="msgClient" data-id="${c.id}">رسالة</button>
+      <button class="btn ghost" data-act="msgClient" data-id="${c.id}">رسالة</button>` : ''}
       <button class="btn gold" data-act="calcClient" data-id="${c.id}">حاسبة</button>
       <button class="btn ghost" data-act="matchClient" data-id="${c.id}">مطابقة</button>
       <button class="btn ghost" data-act="editClient" data-id="${c.id}">تعديل</button>
     </div>
+    ${c.phone ? '' : '<p class="note">مفيش رقم مسجل، فمفيش واتساب ولا اتصال. ضيفه من «تعديل».</p>'}
     ${c.archivedAt
         ? `<button class="btn primary block" style="margin-top:9px" data-act="unarchiveClient" data-id="${c.id}">رجّعه للاهتمام</button>`
         : `<button class="btn primary block" style="margin-top:9px" data-act="offerClient" data-id="${c.id}">عرض للعميل — يتبعت واتساب</button>
            <button class="btn ghost block" style="margin-top:8px" data-act="archiveClient" data-id="${c.id}">مش مهتم دلوقتي — أرشفه</button>`}
-    <button class="btn ghost block" style="margin-top:8px" data-act="touchClient" data-id="${c.id}">تم التواصل النهاردة</button>
+    ${c.archivedAt ? '' : `<button class="btn ghost block" style="margin-top:8px" data-act="touchClient" data-id="${c.id}">تم التواصل النهاردة</button>`}
 
     <div class="card-head" style="margin:16px 0 2px"><h3 class="card-title">سجل النشاط</h3><span class="card-hint">${acts.length} صف</span></div>
     ${acts.length ? `<div class="list">${acts.map(activityRowHTML).join('')}</div>` : `<p class="hint-line">مفيش نشاط مسجل لسه.</p>`}`;
@@ -897,15 +936,15 @@ function openTouchForm(clientId) {
     const c = S.data.clients.find((x) => x.id === clientId);
     if (!c) return;
     openSheet('تم التواصل النهاردة', `
-      <p class="hint-line">${esc(c.name)} · بيتسجل صف في سجل النشاط، والمتابعة بتتأجل ٣ أيام.</p>
+      <p class="hint-line">${esc(c.name)} · بيتسجل صف في سجل النشاط، والمتابعة بتتأجل 3 أيام.</p>
       <div class="field"><div class="field-top"><span class="field-label">نوع التواصل</span></div>
         <div class="seg">${TOUCH_TYPES.map((t, i) => `<button type="button" data-seg="touchType" data-v="${t}" aria-pressed="${i === 0}">${t}</button>`).join('')}</div>
       </div>
       <div class="field"><div class="field-top"><span class="field-label">النتيجة</span></div>
         <span class="input-wrap"><input class="num txt-ar" id="t_result" type="text" placeholder="مثال: طلب يشوف أمورادا" autocomplete="off"></span></div>
       <div class="field"><div class="field-top"><span class="field-label">الخطوة الجاية</span></div>
-        <span class="input-wrap"><input class="num txt-ar" id="t_next" type="text" placeholder="مثال: أبعت ٣ وحدات" autocomplete="off"></span></div>
-      <div class="toggle-row"><span class="t-label">أجّل المتابعة ٣ أيام</span>
+        <span class="input-wrap"><input class="num txt-ar" id="t_next" type="text" placeholder="مثال: أبعت 3 وحدات" autocomplete="off"></span></div>
+      <div class="toggle-row"><span class="t-label">أجّل المتابعة 3 أيام</span>
         <button type="button" class="switch" id="t_postpone" role="switch" aria-checked="true" aria-label="أجّل المتابعة"></button></div>
       <div class="actions" style="margin:10px 0 0">
         <button class="btn primary" data-act="saveTouch" data-id="${clientId}">سجّل</button>
@@ -939,7 +978,7 @@ async function saveTouch(clientId) {
     closeSheet();
     render();
     openClient(clientId);
-    toast(postpone ? 'اتسجل، والمتابعة اتأجلت ٣ أيام' : 'اتسجل في سجل النشاط');
+    toast(postpone ? 'اتسجل، والمتابعة اتأجلت 3 أيام' : 'اتسجل في سجل النشاط');
 }
 
 function waNumber(phone) {
@@ -972,7 +1011,7 @@ function unitsHTML() {
     return `
     <div class="screen-head">
       <h1 class="screen-title">الوحدات</h1>
-      <p class="screen-sub">${S.data.units.length} وحدة · ${rows.length} ظاهرة</p>
+      <p class="screen-sub">${pl(S.data.units.length, 'وحدة واحدة', 'وحدتين', 'وحدات', 'وحدة')} · ${pl(rows.length, 'واحدة ظاهرة', 'اتنين ظاهرين', 'ظاهرين', 'ظاهر')}</p>
     </div>
     <div class="search">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
@@ -983,7 +1022,9 @@ function unitsHTML() {
       ${UNIT_STATUS.map((s) => `<button class="f" data-ustatus="${s}" aria-pressed="${st === s}">${s}</button>`).join('')}
     </div>
     ${rows.length ? `<section class="card"><div class="list">${rows.map(unitRow).join('')}</div></section>`
-        : `<div class="empty">مفيش وحدات بالفلتر ده.<br>ابدأ بزرار «وحدة جديدة» تحت.</div>`}
+        : (S.data.units.length
+            ? `<div class="empty">مفيش وحدات بالفلتر ده.<br>جرّب «الكل» أو غيّر البحث.</div>`
+            : `<div class="empty">مفيش وحدات لسه.<br>ابدأ بزرار «وحدة جديدة» تحت.</div>`)}
     <button class="fab" data-act="newUnit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 5v14M5 12h14"/></svg>وحدة جديدة</button>`;
 }
 
@@ -994,7 +1035,7 @@ function unitRow(u) {
         <span class="li-sub">${esc(u.developer || '—')} · ${esc(u.area || '—')} · ${esc(typeLabel(u.type))}</span>
         <span class="li-sub">${esc(u.space || '—')} م² · مقدم ${esc(u.down || '—')}% · ${esc(u.years || '—')} سنة · تسليم ${esc(u.deliveryYear || '—')}</span>
       </span>
-      <span class="li-end"><span class="li-num">${money(u.price)}</span><br><span class="li-sub">ج.م</span></span>
+      <span class="li-end">${Number(u.price) > 0 ? `<span class="li-num">${money(u.price)}</span><br><span class="li-sub">ج.م</span>` : `<span class="li-sub">السعر غير مسجل</span>`}</span>
     </button>`;
 }
 
@@ -1048,7 +1089,16 @@ function openUnitForm(id) {
 async function saveUnit(id) {
     const project = (($('#u_project') || {}).value || '').trim();
     const err = $('#uErr');
-    if (!project) { err.hidden = false; err.textContent = 'اسم المشروع مطلوب.'; return; }
+    const fail = (msg) => { err.hidden = false; err.textContent = msg; };
+    if (!project) { fail('اسم المشروع مطلوب.'); return; }
+    const priceRaw = rawVal('u_price'), spaceRaw = rawVal('u_space'), downRaw = rawVal('u_down');
+    const yearsRaw = rawVal('u_years'), yearRaw = rawVal('u_deliveryYear'), overRaw = rawVal('u_overPrice');
+    if (!looksNumeric(priceRaw) || !(num(priceRaw) > 0)) { fail('سعر الوحدة مطلوب ورقم أكبر من صفر.'); return; }
+    if (!looksNumeric(yearsRaw) || !(num(yearsRaw) > 0)) { fail('سنوات التقسيط مطلوبة.'); return; }
+    if (spaceRaw && (!looksNumeric(spaceRaw) || num(spaceRaw) <= 0)) { fail('المساحة لازم تكون رقم أكبر من صفر.'); return; }
+    if (downRaw && (!looksNumeric(downRaw) || num(downRaw) < 0 || num(downRaw) > 100)) { fail('المقدم نسبة بين 0 و100%.'); return; }
+    if (yearRaw && (!looksNumeric(yearRaw) || num(yearRaw) < 2024 || num(yearRaw) > 2040)) { fail('سنة التسليم بين 2024 و2040.'); return; }
+    if (overRaw && (!looksNumeric(overRaw) || num(overRaw) < 0)) { fail('الأوفر برايس رقم موجب.'); return; }
     const obj = {
         id: id || uid('un'),
         project,
@@ -1083,7 +1133,7 @@ function unitDetailHTML(u) {
       <div class="row"><span class="lab">المنطقة</span><span class="val">${esc(u.area || '—')}</span></div>
       <div class="row"><span class="lab">النوع</span><span class="val">${esc(typeLabel(u.type))}</span></div>
       <div class="row"><span class="lab">المساحة</span><span class="val">${esc(u.space || '—')} م²</span></div>
-      <div class="row"><span class="lab">السعر</span><span class="val money">${money(u.price)} ج.م</span></div>
+      <div class="row"><span class="lab">السعر</span><span class="val money">${Number(u.price) > 0 ? money(u.price) + ' ج.م' : 'غير مسجل'}</span></div>
       <div class="row"><span class="lab">الأوفر برايس</span><span class="val money">${money(u.overPrice)} ج.م</span></div>
       <div class="row"><span class="lab">المقدم</span><span class="val">${esc(u.down || '—')}%${u.down && u.price ? ` · ${money(Number(u.price) * Number(u.down) / 100)} ج.م` : ''}</span></div>
       <div class="row"><span class="lab">التقسيط</span><span class="val">${esc(u.years || '—')} سنة</span></div>
@@ -1156,10 +1206,11 @@ function matchUnitRow(m) {
     const u = m.unit;
     return `<button class="li" data-act="openUnit" data-id="${u.id}">
       <span class="li-main">
-        <span class="li-top"><span class="li-name">${esc(u.project)}</span>${bandChip(m.band)}${statusChip(u.status)}</span>
+        <span class="li-top"><span class="li-name">${esc(u.project)}</span>${bandChip(m.band)}</span>
         <span class="li-sub">${esc(u.area)} · ${esc(typeLabel(u.type))} · ${esc(u.space || '—')} م² · تسليم ${esc(u.deliveryYear || '—')}</span>
         <span class="li-sub">${money(u.price)} ج.م · مقدم ${esc(u.down || '—')}%</span>
         ${m.reasons.length ? `<span class="chips-row" style="margin-top:5px">${m.reasons.map((r) => `<span class="chip ${r.k === 'status' ? 'bad' : 'warn'} plain">${esc(r.t)}</span>`).join('')}</span>` : ''}
+        ${u.status !== 'متاح' ? `<span class="chips-row" style="margin-top:5px">${statusChip(u.status)}</span>` : ''}
       </span>
       <span class="li-end"><span class="li-num">${m.score}</span><br><span class="li-sub">نقطة</span></span>
     </button>`;
@@ -1180,11 +1231,11 @@ function matchClientRow(m) {
 
 /* ---------- smart search ---------- */
 const EXAMPLES = [
-    'شقق التجمع تحت ٦ مليون مستلم ٢٠٢٧',
-    'شاليه العين السخنة تحت ٥ مليون',
-    'مكاتب العاصمة من ٣ لـ ٦ مليون',
+    'شقق التجمع تحت 6 مليون مستلم 2027',
+    'شاليه العين السخنة تحت 5 مليون',
+    'مكاتب العاصمة من 3 لـ 6 مليون',
     'محلات تجاري متاح',
-    'فيلا المستقبل مستلم ٢٠٢٨'
+    'فيلا المستقبل مستلم 2028'
 ];
 
 function searchHTML() {
@@ -1194,7 +1245,7 @@ function searchHTML() {
         out = `<p class="hint-line">اكتب طلب العميل بالعربي زي ما هو بيقولك، وهاتلاقي الوحدات من بياناتك.</p>
         <div class="chips-row" style="margin-top:8px">${EXAMPLES.map((e) => `<button class="chip neutral btn plain" data-example="${esc(e)}">${esc(e)}</button>`).join('')}</div>`;
     } else if (!f.understood) {
-        out = `<div class="empty" style="margin:0"><strong>مش فاهم</strong><br>مش لاقي في الجملة نوع ولا منطقة ولا سعر ولا سنة استلام ولا حالة.<br>جرّب: «شقق التجمع تحت ٦ مليون».</div>`;
+        out = `<div class="empty" style="margin:0"><strong>مش فاهم</strong><br>مش لاقي في الجملة نوع ولا منطقة ولا سعر ولا سنة استلام ولا حالة.<br>جرّب: «شقق التجمع تحت 6 مليون».</div>`;
     } else {
         const rows = filterUnits(S.data.units, f).sort((a, b) => Number(a.price || 0) - Number(b.price || 0));
         out = `<div class="card-head" style="margin-bottom:6px"><h2 class="card-title">فهمت</h2><span class="card-hint">اضغط على أي جزء تعدله</span></div>
@@ -1212,7 +1263,7 @@ function searchHTML() {
     </div>
     <div class="search">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
-      <input id="smartQ" type="search" placeholder="شقق التجمع تحت ٦ مليون مستلم ٢٠٢٧" value="${esc(S.ui.searchQ)}" autocomplete="off" />
+      <input id="smartQ" type="search" placeholder="شقق التجمع تحت 6 مليون مستلم 2027" value="${esc(S.ui.searchQ)}" autocomplete="off" />
     </div>
     <div class="actions" style="margin:9px 16px 0">
       <button class="btn primary wide" data-act="runSearch">ابحث</button>
@@ -1330,9 +1381,27 @@ function calcHTML() {
     </section>
 
     <section class="card">
+      <div class="card-head"><h2 class="card-title">الرسوم</h2><span class="card-hint">بتتضاف للسعر ومش بتتقسم</span></div>
+      <div class="field-grid">
+        <div class="field"><div class="field-top"><span class="field-label">وديعة الصيانة</span></div>
+          <span class="input-wrap"><input class="num" id="c_maint" type="number" min="0" max="10" step="0.5" value="${esc(c.maintenancePct || '')}" placeholder="0"><span class="suffix">%</span></span></div>
+        <div class="field"><div class="field-top"><span class="field-label">رسوم النادي</span></div>
+          <span class="input-wrap"><input class="num" id="c_club" type="text" inputmode="decimal" value="${esc(c.clubFee || '')}" placeholder="0"><span class="suffix">ج.م</span></span></div>
+      </div>
+      <div class="field"><div class="field-top"><span class="field-label">رسوم أخرى</span></div>
+        <span class="input-wrap"><input class="num" id="c_other" type="text" inputmode="decimal" value="${esc(c.otherFees || '')}" placeholder="0"><span class="suffix">ج.م</span></span></div>
+    </section>
+
+    <section class="card">
       <div class="card-head"><h2 class="card-title">الأرقام</h2><span class="card-hint">كل رقم وازاي اتجاب</span></div>
       <div class="rows" id="calcRows"></div>
     </section>`;
+}
+
+let calcDraftTimer = null;
+function saveCalcDraft() {
+    clearTimeout(calcDraftTimer);
+    calcDraftTimer = setTimeout(() => { DB.setMeta('calcDraft', Object.assign({}, S.calc)).catch(() => {}); }, 400);
 }
 
 function readCalcForm() {
@@ -1343,6 +1412,9 @@ function readCalcForm() {
     c.years = g('c_years');
     c.balloon = g('c_balloon');
     c.deliveryYear = g('c_deliveryYear');
+    c.maintenancePct = g('c_maint');
+    c.clubFee = g('c_club');
+    c.otherFees = g('c_other');
     c.interestPct = g('c_int');
     c.escalationPct = g('c_esc');
     return c;
@@ -1353,7 +1425,7 @@ function updateCalcOut() {
     const p = {
         price: c.price, downMode: c.downMode, down: c.down, years: c.years, freq: c.freq,
         useInterest: c.useInterest, interestPct: c.interestPct, useEsc: c.useEsc, escalationPct: c.escalationPct,
-        balloon: c.balloon, maintenancePct: '0', clubFee: '0', otherFees: '0',
+        balloon: c.balloon, maintenancePct: c.maintenancePct, clubFee: c.clubFee, otherFees: c.otherFees,
         contractDate: c.contractDate, firstDate: c.firstDate, deliveryDate: c.deliveryDate
     };
     const R = planCalc(p);
@@ -1371,6 +1443,7 @@ function updateCalcOut() {
     $('#calcSub').textContent = `${c.freq === 'monthly' ? 'شهري' : 'ربع سنوي'} · ${R.n} قسط · آخر قسط ${money(R.lastInstalment)}`;
     $('#calcDown').textContent = money(R.down);
     $('#calcTotal').textContent = money(R.totalPaid);
+    saveCalcDraft();
     $('#calcRows').innerHTML = [
         ['المقدم', money(R.down) + ' ج.م'],
         ['المبلغ المقسط', money(R.financed) + ' ج.م'],
@@ -1378,7 +1451,8 @@ function updateCalcOut() {
         ['إجمالي الأقساط', money(R.totalInstalments) + ' ج.م'],
         ...(R.interestTotal > 0 ? [['الفايدة والزيادة', money(R.interestTotal) + ' ج.م']] : []),
         ['إجمالي المدفوع', money(R.totalPaid) + ' ج.م'],
-        ['المدفوع قبل التسليم', `${money(R.paidBeforeDelivery)} ج.م`]
+        ['المدفوع قبل التسليم', `${money(R.paidBeforeDelivery)} ج.م`],
+        ...(R.fees > 0 ? [['الرسوم الإضافية', money(R.fees) + ' ج.م'], ['السعر شامل الرسوم', money(R.effectivePrice) + ' ج.م']] : [])
     ].map(([k, v]) => `<div class="row"><span class="lab">${k}</span><span class="val money">${v}</span></div>`).join('');
 }
 
@@ -1546,7 +1620,11 @@ function onImportFile(e) {
     const reader = new FileReader();
     reader.onload = () => {
         let obj;
-        try { obj = JSON.parse(String(reader.result)); } catch (err) { toast('الملف مش JSON صالح'); return; }
+        try { obj = JSON.parse(String(reader.result)); } catch (err) {
+            openSheet('الملف مرفوض', `<div class="empty" style="margin:0">الملف مش JSON صالح — مش ملف نسخة احتياطية.</div>
+              <p class="note">البيانات الحالية زي ما هي، مفيش حاجة اتغيرت.</p>`);
+            return;
+        }
         const errs = DB.validateBackup(obj);
         if (errs.length) {
             openSheet('الملف مرفوض', `<div class="empty" style="margin:0">${errs.slice(0, 5).map(esc).join('<br>')}</div>
@@ -1611,7 +1689,7 @@ function findByPhone(phone) {
 }
 
 const ARCHIVE_REASONS = ['السعر عالي', 'لقى حاجة تانية', 'مش جاهز دلوقتي', 'مش بيرد', 'سبب تاني'];
-const RETURN_PERIODS = [{ v: '30', t: 'بعد شهر' }, { v: '60', t: 'بعد شهرين' }, { v: '90', t: 'بعد ٣ شهور' }, { v: '180', t: 'بعد ٦ شهور' }, { v: '365', t: 'بعد سنة' }, { v: '0', t: 'مفيش ميعاد' }];
+const RETURN_PERIODS = [{ v: '30', t: 'بعد شهر' }, { v: '60', t: 'بعد شهرين' }, { v: '90', t: 'بعد 3 شهور' }, { v: '180', t: 'بعد 6 شهور' }, { v: '365', t: 'بعد سنة' }, { v: '0', t: 'مفيش ميعاد' }];
 
 function openArchive(clientId) {
     const c = S.data.clients.find((x) => x.id === clientId);
@@ -1641,7 +1719,7 @@ async function doArchive(clientId) {
     c.archiveReason = note ? `${reason} — ${note}` : reason;
     c.returnAfterDays = days;
     c.returnAt = days > 0 ? addDays(todayISO(), days) : '';
-    c.stage = 'lost';
+    c.stageBeforeArchive = c.stage;
     c.updatedAt = ts;
     await DB.put('clients', c);
     const row = { id: uid('ac'), clientId, type: 'أرشيف', ts, date: todayISO(), result: c.archiveReason + (days > 0 ? ` · يرجع بعد ${days} يوم` : ' · من غير ميعاد رجوع'), nextStep: '' };
@@ -1660,8 +1738,9 @@ async function unarchiveClient(clientId, silent) {
     c.archiveReason = '';
     c.returnAt = '';
     c.returnAfterDays = 0;
-    c.stage = 'contacted';
-    c.nextFollowUp = addDays(todayISO(), 3);
+    c.stage = c.stageBeforeArchive || 'contacted';
+    delete c.stageBeforeArchive;
+    if (!c.nextFollowUp) c.nextFollowUp = addDays(todayISO(), 3);
     c.updatedAt = Date.now();
     await DB.put('clients', c);
     if (!silent) {
@@ -1703,7 +1782,7 @@ function openDuplicateSheet(existing, draft) {
       <p class="hint-line">الموبايل ${esc(draft.phone)} على كارت «${esc(existing.name)}»${existing.archivedAt ? ' — مؤرشف' : ''}.</p>
       <div class="rows">
         <div class="row"><span class="lab">المرحلة</span><span class="val">${stageChip(existing.stage)}</span></div>
-        <div class="row"><span class="lab">آخر متابعة</span><span class="val">${esc(existing.nextFollowUp ? fmtDate(existing.nextFollowUp) : '—')}</span></div>
+        <div class="row"><span class="lab">متابعة في</span><span class="val">${esc(existing.nextFollowUp ? fmtDate(existing.nextFollowUp) : 'بدون متابعة')}</span></div>
         <div class="row"><span class="lab">سجل النشاط</span><span class="val">${acts} صف</span></div>
         ${existing.archivedAt ? `<div class="row"><span class="lab">سبب الأرشفة</span><span class="val">${esc(existing.archiveReason || '—')}</span></div>` : ''}
       </div>
@@ -1743,7 +1822,7 @@ async function mergeInto(existingId) {
     existing.archiveReason = '';
     existing.returnAt = '';
     existing.returnAfterDays = 0;
-    if (wasArchived) { existing.stage = 'contacted'; }
+    if (wasArchived) { existing.stage = existing.stageBeforeArchive || 'contacted'; delete existing.stageBeforeArchive; }
     existing.updatedAt = Date.now();
     await DB.put('clients', existing);
     const row = { id: uid('ac'), clientId: existing.id, type: 'رجع تاني', ts: Date.now(), date: todayISO(), result: 'رجع على نفس الكارت بطلب جديد', nextStep: '' };
@@ -1876,6 +1955,9 @@ function onClick(e) {
         return;
     }
 
+    const actType = e.target.closest('[data-acttype]');
+    if (actType) { S.ui.actType = actType.dataset.acttype; openAllActivity(); return; }
+
     const dueTab = e.target.closest('[data-duetab]');
     if (dueTab) { S.ui.dueTab = dueTab.dataset.duetab; render(); return; }
 
@@ -2004,7 +2086,8 @@ function onInput(e) {
     if (t.id === 'homeSearch' || t.id === 'clientSearch') { S.ui.q = t.value; renderKeep(t.id); return; }
     if (t.id === 'unitSearch') { S.ui.unitQ = t.value; renderKeep(t.id); return; }
     if (t.id === 'smartQ') { S.ui.searchQ = t.value; return; }
-    if (['c_price', 'c_down', 'c_years', 'c_balloon', 'c_int', 'c_esc', 'c_deliveryYear'].includes(t.id)) { updateCalcOut(); return; }
+    if (t.id === 'actSearch') { S.ui.actQ = t.value; openAllActivity(); const el = $('#actSearch'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } return; }
+    if (['c_price', 'c_down', 'c_years', 'c_balloon', 'c_int', 'c_esc', 'c_deliveryYear', 'c_maint', 'c_club', 'c_other'].includes(t.id)) { updateCalcOut(); return; }
 }
 
 function bindCalcToggles() {
@@ -2093,10 +2176,32 @@ function calcFromClient(id) {
     toast('الحاسبة مليانة من ميزانية العميل');
 }
 
+function activityList() {
+    const q = norm(S.ui.actQ || '');
+    const type = S.ui.actType || 'all';
+    return S.data.activities
+        .filter((a) => type === 'all' || a.type === type)
+        .filter((a) => {
+            if (!q) return true;
+            const c = S.data.clients.find((x) => x.id === a.clientId) || {};
+            return norm(a.result || '').includes(q) || norm(a.nextStep || '').includes(q) || norm(c.name || '').includes(q);
+        })
+        .sort((a, b) => b.ts - a.ts);
+}
+
 function openAllActivity() {
-    const acts = S.data.activities.slice().sort((a, b) => b.ts - a.ts);
-    openSheet('سجل النشاط', acts.length ? `<div class="list">${acts.map(activityRowHTML).join('')}</div>`
-        : `<div class="empty" style="margin:0">مفيش نشاط مسجل لسه.</div>`);
+    const types = ['all', ...Array.from(new Set(S.data.activities.map((a) => a.type)))];
+    const acts = activityList();
+    openSheet('سجل النشاط', `
+      <div class="search" style="margin:0 0 8px">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+        <input id="actSearch" type="search" placeholder="دوّر في النتيجة أو اسم العميل" value="${esc(S.ui.actQ || '')}" autocomplete="off" />
+      </div>
+      <div class="filters" style="padding:0 0 8px">
+        ${types.map((t) => `<button class="f" data-acttype="${t}" aria-pressed="${(S.ui.actType || 'all') === t}">${t === 'all' ? 'الكل' : esc(t)}</button>`).join('')}
+      </div>
+      ${acts.length ? `<div class="list">${acts.map(activityRowHTML).join('')}</div>`
+        : `<div class="empty" style="margin:0">${S.data.activities.length ? 'مفيش نشاط بالفلتر ده.' : 'مفيش نشاط مسجل لسه.'}</div>`}`);
 }
 
 function waClient(id) {
@@ -2228,6 +2333,13 @@ async function init() {
     S.lock.bioCredId = await DB.getMeta('bioCredId', null);
     S.lock.bioAvailable = await bioAvailable();
     S.lock.useCode = false;
+    const guard = await DB.getMeta('lockGuard', null);
+    if (guard && typeof guard === 'object') {
+        S.lock.attempts = Number(guard.n) || 0;
+        S.lock.until = Number(guard.until) || 0;
+    }
+    const draft = await DB.getMeta('calcDraft', null);
+    if (draft && typeof draft === 'object') S.calc = Object.assign(S.calc, draft);
     render();
     document.addEventListener('click', onClick);
     document.addEventListener('input', onInput);
@@ -2289,7 +2401,7 @@ function payloadFromCalc() {
     const R = planCalc({
         price: c.price, downMode: c.downMode, down: c.down, years: c.years, freq: c.freq,
         useInterest: c.useInterest, interestPct: c.interestPct, useEsc: c.useEsc, escalationPct: c.escalationPct,
-        balloon: c.balloon, maintenancePct: '0', clubFee: '0', otherFees: '0',
+        balloon: c.balloon, maintenancePct: c.maintenancePct, clubFee: c.clubFee, otherFees: c.otherFees,
         contractDate: c.contractDate, firstDate: c.firstDate,
         deliveryDate: (Number(num(c.deliveryYear)) >= 2024 && Number(num(c.deliveryYear)) <= 2040) ? `${Number(num(c.deliveryYear))}-01-01` : c.deliveryDate
     });
@@ -2312,7 +2424,7 @@ function offerText(client, p) {
     const L = [];
     L.push(`أهلاً ${client.name}،`);
     L.push('معاك محمود من The Consultant.');
-    L.push('دي تفاصيل الوحدة اللي كلمتك عنها:');
+    L.push(p.project || p.unitName !== 'عرض من الحاسبة' ? 'دي تفاصيل الوحدة اللي كلمتك عنها:' : 'دي الأرقام اللي حسبتها لك:');
     if (p.project) L.push(`• المشروع: ${p.project}`);
     if (p.area) L.push(`• المنطقة: ${p.area}`);
     if (p.typeLabel) L.push(`• النوع: ${p.typeLabel}${p.space ? ` — ${p.space} م²` : ''}`);
@@ -2320,7 +2432,7 @@ function offerText(client, p) {
     L.push(p.price > 0 ? `• السعر: ${money(p.price)} جنيه` : '• السعر: عند التواصل');
     if (p.overPrice > 0) L.push(`• الأوفر برايس: ${money(p.overPrice)} جنيه`);
     if (p.downAmount > 0) L.push(`• المقدم: ${p.downPct > 0 ? p.downPct + '% ' : ''}(${money(p.downAmount)} جنيه)`);
-    if (p.instalment > 0 && p.years > 0) L.push(`• القسط: ${money(p.instalment)} جنيه ${p.freq === 'quarterly' ? 'كل ٣ شهور' : 'شهريًا'} على ${p.years} سنة`);
+    if (p.instalment > 0 && p.years > 0) L.push(`• القسط: ${money(p.instalment)} جنيه ${p.freq === 'quarterly' ? 'كل 3 شهور' : 'شهريًا'} على ${p.years} سنة`);
     if (p.deliveryYear) L.push(`• التسليم: ${p.deliveryYear}`);
     L.push('');
     L.push('لو حابب نرتب معاينة أو نظبط خطة السداد، قولي وأنا جاهز.');

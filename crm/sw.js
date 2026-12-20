@@ -1,5 +1,5 @@
 /* المستشار CRM — service worker (scope: /crm/) */
-const CACHE = 'crm-v1-2';
+const CACHE = 'crm-v1-3';
 
 /* the shared calculation engine lives one level up, at the repo root,
    so the calculator and the CRM import the exact same file */
@@ -17,6 +17,12 @@ const ASSETS = [
     './manifest.webmanifest',
     './privacy.html',
     './icons/icon-192.png',
+    './icons/icon-512.png',
+    './icons/maskable-192.png',
+    './icons/maskable-512.png',
+    './icons/apple-touch-180.png',
+    './icons/favicon-32.png',
+    './icons/favicon.ico',
     './icons/icon-512.png',
     './icons/maskable-192.png',
     './icons/maskable-512.png',
