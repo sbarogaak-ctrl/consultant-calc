@@ -88,10 +88,46 @@ a{color:inherit;text-decoration:none}
 .tabbar button{flex:1;background:none;border:0;color:var(--cream-3);padding:12px 4px 10px;font-size:11.5px;display:grid;gap:3px;justify-items:center}
 .tabbar button.on{color:var(--gold-2)}
 .tabbar .i{font-size:17px;line-height:1}
+/* ---- صقل: حالات، أرقام، لمس ---- */
+.kpi .n,.g .v,.sec .c,.row .meta,.tl .t{font-variant-numeric:tabular-nums}
+.kpi .n{letter-spacing:-.01em;line-height:1.15}
+.kpi .l{line-height:1.35}
+.row,.big,.chip,.iconbtn,.btn,.tabbar button{transition:background .15s ease,border-color .15s ease,color .15s ease,transform .1s ease}
+.row:active,.big:active,.chip:active,.iconbtn:active{transform:scale(.985)}
+.btn:active{transform:scale(.99)}
+@media (hover:hover){
+ .row:hover,.big:hover,.chip:hover{background:var(--navy-800);border-color:var(--line-2)}
+ .big.wa:hover{background:rgba(37,211,102,.18)}
+ .big.call:hover{background:rgba(201,164,105,.18)}
+ .chip.on:hover{background:rgba(201,164,105,.18)}
+ .btn:hover{background:var(--gold-2)}
+ .iconbtn:hover{background:var(--navy-800)}
+ .tabbar button:hover{color:var(--cream-2)}
+}
+.big:disabled,.btn:disabled,.chip:disabled{opacity:.45;cursor:not-allowed}
+.iconbtn{min-width:40px;min-height:40px}
+.chip{min-height:38px;display:inline-flex;align-items:center}
+.tabbar button{min-height:52px}
+.big{min-height:52px}
+.btn{min-height:50px}
+.empty{line-height:1.7}
+.empty::before{content:"—";display:block;color:var(--cream-4);margin-bottom:6px}
+.skel{padding:14px}
+.skel-h{height:26px;width:42%;border-radius:8px;background:var(--navy-850);margin-bottom:14px}
+.skel-k{height:62px;border-radius:14px;background:var(--navy-850);border:1px solid var(--line)}
+.skel-r{height:58px;border-radius:14px;background:var(--navy-850);border:1px solid var(--line);margin-top:8px}
+.skel-h,.skel-k,.skel-r{animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:.55}50%{opacity:.9}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;transition-duration:.001ms!important}}
+@media (min-width:760px){.app,.tabbar{max-width:560px}}
 </style>
 </head>
 <body>
-<div class="app" id="app"></div>
+<div class="app" id="app"><div class="skel">
+  <div class="skel-h"></div>
+  <div class="kpis"><div class="skel-k"></div><div class="skel-k"></div><div class="skel-k"></div><div class="skel-k"></div></div>
+  <div class="skel-r"></div><div class="skel-r"></div><div class="skel-r"></div>
+</div></div>
 <div class="sheet" id="sheet"><div class="panel" id="panel"></div></div>
 <div class="tabbar" id="tabbar">
   <button data-tab="today" class="on"><span class="i">◎</span>النهاردة</button>
@@ -99,8 +135,8 @@ a{color:inherit;text-decoration:none}
   <button data-tab="clients"><span class="i">☰</span>العملاء</button>
   <button data-tab="reports"><span class="i">▤</span>تقارير</button>
 </div>
-<script src="./core.js?v=2"></script>
-<script src="./engine.js?v=2"></script>
-<script src="./ui.js?v=2"></script>
+<script src="./core.js?v=3"></script>
+<script src="./engine.js?v=3"></script>
+<script src="./ui.js?v=3"></script>
 </body>
 </html>
