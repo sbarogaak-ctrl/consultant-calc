@@ -2,7 +2,10 @@
    المستشار CRM v2 — الواجهة (الجزء الأول: كارت العميل + سجل الأكشن)
    ============================================================ */
 
+const isTL = () => ((S.role || 'tl') === 'tl');
+
 function render() {
+  if (VIEW.tab === 'team' && !isTL()) VIEW.tab = 'today';
   const app = document.getElementById('app');
   if (VIEW.clientId) app.innerHTML = clientCardHTML(VIEW.clientId);
   else if (VIEW.tab === 'today') app.innerHTML = todayHTML();
@@ -11,6 +14,7 @@ function render() {
   else app.innerHTML = reportsHTML();
   document.querySelectorAll('.tabbar button').forEach((b) => {
     b.classList.toggle('on', !VIEW.clientId && b.dataset.tab === VIEW.tab);
+    if (b.dataset.tab === 'team') b.style.display = isTL() ? '' : 'none';
   });
   window.scrollTo(0, 0);
 }
@@ -19,6 +23,7 @@ function headerHTML(title, sub, back) {
   return '<div class="hdr">' +
     (back ? '<button class="iconbtn" onclick="back()">→</button>' : '') +
     '<div class="t"><h1>' + esc(title) + '</h1><div class="s">' + esc(sub || '') + '</div></div>' +
+    '<button class="pill ' + (isTL() ? 'wait' : '') + '" style="border:1px solid var(--line-2);padding:8px 10px" onclick="toggleRole()">' + (isTL() ? 'تيم ليدر' : 'سيلز') + '</button>' +
     '<button class="iconbtn" onclick="newClient()">+</button></div>';
 }
 
@@ -149,6 +154,12 @@ function reportsHTML() {
 }
 
 /* ---------- أحداث ---------- */
+function toggleRole() {
+  S.role = isTL() ? 'sales' : 'tl';
+  if (!isTL() && VIEW.tab === 'team') VIEW.tab = 'today';
+  persist('role').then(render);
+}
+
 function setTab(t) { VIEW.tab = t; VIEW.clientId = null; render(); }
 function openClient(id) { VIEW.clientId = id; render(); }
 function back() { VIEW.clientId = null; render(); }
