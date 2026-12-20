@@ -147,8 +147,9 @@ export function validateBackup(obj) {
     if (obj.app !== 'consultant-crm') add('الملف مش نسخة من المستشار CRM');
     if (typeof obj.schema !== 'number') add('مفيش رقم إصدار للمخطط');
     else if (obj.schema > SCHEMA) add('النسخة دي أحدث من التطبيق الحالي');
+    const STORE_NAME = { clients: 'العملاء', units: 'الوحدات', activities: 'سجل النشاط' };
     for (const k of ['clients', 'units', 'activities']) {
-        if (!Array.isArray(obj[k])) add(`مفيش قائمة ${k}`);
+        if (!Array.isArray(obj[k])) add(`مفيش قائمة «${STORE_NAME[k]}» في الملف`);
     }
     if (errs.length) return errs;
 
@@ -177,7 +178,25 @@ export function validateBackup(obj) {
             if (f === 'lastOffer') { if (c.lastOffer != null && !isObj(c.lastOffer)) add(`${at}: خانة «${L('lastOffer')}» لازم تكون كائن`); continue; }
             if (!isTs(c[f])) add(`${at}: خانة «${L(f)}» لازم تكون رقم وقت`);
         }
-        if (c.interests != null && (!Array.isArray(c.interests) || !c.interests.every((x) => isObj(x)))) add(`${at}: خانة «${L('interests')}» لازم تكون قائمة`);
+        if (c.interests != null) {
+            if (!Array.isArray(c.interests)) add(`${at}: خانة «${L('interests')}» لازم تكون قائمة`);
+            else {
+                c.interests.forEach((it, j) => {
+                    const where = `${at}: اهتمام قديم رقم ${j + 1}`;
+                    if (!isObj(it)) { add(`${where} مش كائن`); return; }
+                    for (const f of ['areas', 'types']) {
+                        if (it[f] != null && !isStrList(it[f])) add(`${where}: خانة «${L(f)}» لازم تكون قائمة نصوص`);
+                    }
+                    for (const f of ['budgetFrom', 'budgetTo']) {
+                        if (!isNumish(it[f])) add(`${where}: خانة «${L(f)}» لازم تكون رقم`);
+                    }
+                    for (const f of ['purpose', 'payMethod']) {
+                        if (it[f] != null && !isStr(it[f])) add(`${where}: خانة «${L(f)}» لازم تكون نص`);
+                    }
+                    if (!isTs(it.at)) add(`${where}: خانة «${L('at')}» لازم تكون رقم وقت`);
+                });
+            }
+        }
     });
 
     obj.units.forEach((u, i) => {
@@ -242,7 +261,17 @@ export async function repairAll() {
             nextFollowUp: asDate(c.nextFollowUp), returnAt: asDate(c.returnAt),
             notes: asStr(c.notes), archiveReason: asStr(c.archiveReason),
             createdAt: asTs(c.createdAt), updatedAt: asTs(c.updatedAt),
-            interests: Array.isArray(c.interests) ? c.interests.filter((x) => x && typeof x === 'object') : []
+            interests: Array.isArray(c.interests)
+                ? c.interests.filter((x) => x && typeof x === 'object').map((it) => Object.assign({}, it, {
+                    at: asTs(it.at),
+                    areas: asList(it.areas),
+                    types: asList(it.types),
+                    budgetFrom: asNum(it.budgetFrom),
+                    budgetTo: asNum(it.budgetTo),
+                    purpose: asStr(it.purpose),
+                    payMethod: asStr(it.payMethod)
+                }))
+                : []
         });
         if (c.archivedAt !== null && c.archivedAt !== undefined && c.archivedAt !== '') o.archivedAt = asTs(c.archivedAt);
         else delete o.archivedAt;

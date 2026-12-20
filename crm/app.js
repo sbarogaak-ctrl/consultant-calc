@@ -19,9 +19,9 @@ const money = (n) => (Number.isFinite(Number(n)) && Number(n) > 0 ? nf0.format(M
 const pad = (n) => String(n).padStart(2, '0');
 const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 
-function pl(n, one, two, few, many) {
+function pl(n, one, two, few, many, zero) {
     const c = Number(n) || 0;
-    if (c === 0) return `لا ${many}`;
+    if (c === 0) return `مفيش ${zero || many}`;
     if (c === 1) return one;
     if (c === 2) return two;
     if (c >= 3 && c <= 10) return `${c} ${few}`;
@@ -657,11 +657,18 @@ function renderScreen() {
 function rescueHTML(msg) {
     const text = String(msg && (msg.message || msg) || '').slice(0, 180);
     return `
+    <header class="app-header">
+      <img class="app-logo" src="./icons/icon-192.png" alt="المستشار" width="32" height="32" />
+      <div class="app-brand">
+        <span class="app-title">المستشار CRM</span>
+        <span class="app-tag">إصلاح البيانات</span>
+      </div>
+    </header>
     <div class="screen-head">
       <h1 class="screen-title">في حاجة غلط في البيانات</h1>
       <p class="screen-sub">التطبيق فتح، بس مش قادر يعرض الشاشة دي. بياناتك لسه على الجهاز — تقدر ترجعها من نسخة احتياطية أو تصدّرها كملف.</p>
     </div>
-    ${text ? `<div class="warn-box">${esc(text)}</div>` : ''}
+    ${text ? `<details class="tech" style="margin:0 16px 10px"><summary>تفاصيل تقنية</summary><code>${esc(text)}</code></details>` : ''}
     <div class="actions" style="margin:12px 16px 0;display:block">
       <button class="btn primary block" data-act="rescueRestore">صلّح البيانات وافتح</button>
       <button class="btn ghost block" style="margin-top:8px" data-act="rescueExport">صدّر بياناتي كملف JSON</button>
@@ -677,6 +684,14 @@ function showRescue(err) {
     } catch (e) {
         $('#app').innerHTML = '<div class="empty" style="margin-top:40px">في مشكلة في البيانات. اقفل التطبيق وافتحه تاني.</div>';
     }
+}
+
+async function repairDataNow() {
+    const fixed = await DB.repairAll();
+    await loadData();
+    closeSheet();
+    render();
+    toast(fixed ? 'اتصلح في البيانات' : 'البيانات سليمة');
 }
 
 async function rescueRestore() {
@@ -799,7 +814,7 @@ function clientsHTML() {
     return `
     <div class="screen-head">
       <h1 class="screen-title">العملاء</h1>
-      <p class="screen-sub">${!S.data.clients.length ? 'مفيش عملاء لسه' : `${pl(activeClients().length, 'عميل واحد', 'عميلين', 'عملاء', 'عميل')}${archivedCount() ? ` · ${pl(archivedCount(), 'واحد مؤرشف', 'اتنين مؤرشفين', 'مؤرشفين', 'مؤرشف')}` : ''} · ${pl(rows.length, 'واحد ظاهر', 'اتنين ظاهرين', 'ظاهرين', 'ظاهر')}`}</p>
+      <p class="screen-sub">${!S.data.clients.length ? 'مفيش عملاء لسه' : `${pl(activeClients().length, 'عميل واحد', 'عميلين', 'عملاء', 'عميل')}${archivedCount() ? ` · ${pl(archivedCount(), 'واحد مؤرشف', 'اتنين مؤرشفين', 'مؤرشفين', 'مؤرشف')}` : ''} · ${pl(rows.length, 'واحد ظاهر', 'اتنين ظاهرين', 'ظاهرين', 'ظاهر', 'ظاهر')}`}</p>
     </div>
     <div class="search">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
@@ -938,7 +953,37 @@ function draftFromForm() {
 function rawVal(id) { const el = $('#' + id); return el ? String(el.value || '').trim() : ''; }
 function looksNumeric(str) { return !/[^\d.,\-\s\u066B\u066C\u060C\u0660-\u0669\u06F0-\u06F9]/.test(String(str || '')); }
 
+let savingNow = false;
+
+/* دوسة تانية على الحفظ وهو بيحفظ ماتعملش عميل تاني */
+function lockSaveButton(act, label) {
+    const btn = document.querySelector(`[data-act="${act}"]`);
+    if (!btn) return null;
+    btn.disabled = true;
+    btn.dataset.label = btn.textContent;
+    btn.textContent = label || 'بيتحفظ…';
+    return btn;
+}
+
+function unlockSaveButton(btn) {
+    if (!btn || !document.contains(btn)) return;
+    btn.disabled = false;
+    btn.textContent = btn.dataset.label || 'احفظ';
+}
+
 async function saveClient(id, force) {
+    if (savingNow) return;
+    savingNow = true;
+    const saveBtn = lockSaveButton('saveClient');
+    try {
+        await saveClientInner(id, force);
+    } finally {
+        savingNow = false;
+        unlockSaveButton(saveBtn);
+    }
+}
+
+async function saveClientInner(id, force) {
     const d = draftFromForm();
     const err = $('#formErr');
     const fail = (msg) => { err.hidden = false; err.textContent = msg; };
@@ -1026,7 +1071,22 @@ function clientDetailHTML(c) {
 function openClient(id) {
     const c = S.data.clients.find((x) => x.id === id);
     if (!c) return;
-    openSheet(c.name, clientDetailHTML(c));
+    try {
+        openSheet(c.name, clientDetailHTML(c));
+    } catch (err) {
+        openBrokenCard('العميل', c.name, err);
+    }
+}
+
+/* كارت بمعلومات مكسورة: بنقول للمستخدم بإيه ونعرض عليه الإصلاح بدل ما الزر يبقى ميت */
+function openBrokenCard(kind, name, err) {
+    const detail = String((err && (err.message || err)) || '').slice(0, 160);
+    openSheet(`${kind} بمعلومات ناقصة`, `
+      <div class="empty" style="margin:0">بيانات «${esc(name || 'من غير اسم')}» فيها خانة بشكل غلط، فمقدرتش أعرضها.</div>
+      <p class="note">باقي البيانات زي ما هي. دوسة «صلّح البيانات» بترجّع الخانة لشكلها من غير ما تمسح حاجة.</p>
+      ${detail ? `<details class="tech"><summary>تفاصيل تقنية</summary><code>${esc(detail)}</code></details>` : ''}
+      <button class="btn primary block" style="margin-top:10px" data-act="repairData">صلّح البيانات</button>
+      <button class="btn ghost block" style="margin-top:8px" data-act="closeSheet">إلغاء</button>`);
 }
 
 function activityRowHTML(a) {
@@ -1120,7 +1180,7 @@ function unitsHTML() {
     return `
     <div class="screen-head">
       <h1 class="screen-title">الوحدات</h1>
-      <p class="screen-sub">${pl(S.data.units.length, 'وحدة واحدة', 'وحدتين', 'وحدات', 'وحدة')} · ${pl(rows.length, 'واحدة ظاهرة', 'اتنين ظاهرين', 'ظاهرين', 'ظاهر')}</p>
+      <p class="screen-sub">${pl(S.data.units.length, 'وحدة واحدة', 'وحدتين', 'وحدات', 'وحدة', 'وحدات')} · ${pl(rows.length, 'واحدة ظاهرة', 'اتنين ظاهرين', 'ظاهرين', 'ظاهر', 'ظاهر')}</p>
     </div>
     <div class="search">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
@@ -1196,6 +1256,18 @@ function openUnitForm(id) {
 }
 
 async function saveUnit(id) {
+    if (savingNow) return;
+    savingNow = true;
+    const saveBtn = lockSaveButton('saveUnit', 'بيتحفظ…');
+    try {
+        await saveUnitInner(id);
+    } finally {
+        savingNow = false;
+        unlockSaveButton(saveBtn);
+    }
+}
+
+async function saveUnitInner(id) {
     const project = (($('#u_project') || {}).value || '').trim();
     const err = $('#uErr');
     const fail = (msg) => { err.hidden = false; err.textContent = msg; };
@@ -1263,7 +1335,11 @@ function unitDetailHTML(u) {
 function openUnit(id) {
     const u = S.data.units.find((x) => x.id === id);
     if (!u) return;
-    openSheet(u.project, unitDetailHTML(u));
+    try {
+        openSheet(u.project, unitDetailHTML(u));
+    } catch (err) {
+        openBrokenCard('الوحدة', u.project, err);
+    }
 }
 
 /* ---------- matching ---------- */
@@ -1684,7 +1760,7 @@ async function openRestore() {
       <p class="hint-line">اختار النسخة اللي ترجع لها. البيانات الحالية بتتستبدل باللي في النسخة.</p>
       <div class="list">${list.map((b) => `<button class="li" data-act="restoreBackup" data-id="${b.id}">
         <span class="li-main"><span class="li-top"><span class="li-name">${esc(fmtDateTime(b.at))}</span></span>
-        <span class="li-sub">${pl(b.counts.clients, 'عميل واحد', 'عميلين', 'عملاء', 'عميل')} · ${pl(b.counts.units, 'وحدة واحدة', 'وحدتين', 'وحدات', 'وحدة')} · ${pl(b.counts.activities, 'نشاط واحد', 'نشاطين', 'أنشطة', 'نشاط')}</span></span>
+        <span class="li-sub">${pl(b.counts.clients, 'عميل واحد', 'عميلين', 'عملاء', 'عميل', 'عملاء')} · ${pl(b.counts.units, 'وحدة واحدة', 'وحدتين', 'وحدات', 'وحدة', 'وحدات')} · ${pl(b.counts.activities, 'نشاط واحد', 'نشاطين', 'أنشطة', 'نشاط', 'نشاط')}</span></span>
         <span class="li-side">‹</span></button>`).join('')}</div>` : `<div class="empty" style="margin:0">مفيش نسخ احتياطية لسه.</div>`);
 }
 
@@ -1748,7 +1824,7 @@ function onImportFile(e) {
             return;
         }
         openSheet('استيراد نسخة', `
-          <p class="hint-line">الملف سليم: ${pl(obj.clients.length, 'عميل واحد', 'عميلين', 'عملاء', 'عميل')} · ${pl(obj.units.length, 'وحدة واحدة', 'وحدتين', 'وحدات', 'وحدة')} · ${pl(obj.activities.length, 'نشاط واحد', 'نشاطين', 'أنشطة', 'نشاط')}.</p>
+          <p class="hint-line">الملف سليم: ${pl(obj.clients.length, 'عميل واحد', 'عميلين', 'عملاء', 'عميل', 'عملاء')} · ${pl(obj.units.length, 'وحدة واحدة', 'وحدتين', 'وحدات', 'وحدة', 'وحدات')} · ${pl(obj.activities.length, 'نشاط واحد', 'نشاطين', 'أنشطة', 'نشاط', 'نشاط')}.</p>
           <p class="hint-line">لو أكملت، البيانات الحالية بتتستبدل باللي في الملف.</p>
           <button class="btn primary block" style="margin-top:10px" data-act="doImport" data-id="pending">استبدل بالملف</button>`);
         S.ui.pendingImport = obj;
@@ -2197,6 +2273,7 @@ function onClick(e) {
         case 'openRestore': openRestore(); break;
         case 'restoreBackup': restoreBackup(id); break;
         case 'rescueRestore': rescueRestore(); break;
+        case 'repairData': repairDataNow(); break;
         case 'rescueExport': exportJson(); break;
         case 'rescueReload': location.reload(); break;
         case 'pickImport': pickImport(); break;
