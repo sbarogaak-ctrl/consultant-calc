@@ -1058,7 +1058,7 @@ function unitFormHTML(u) {
       <div class="field"><div class="field-top"><span class="field-label">سنة التسليم</span></div>
         <span class="input-wrap"><input class="num" id="u_deliveryYear" type="number" min="2024" max="2040" value="${esc(u.deliveryYear || '')}" placeholder="2027"></span></div>
     </div>
-    <div class="field"><div class="field-top"><span class="field-label">السعر</span></div>
+    <div class="field"><div class="field-top"><span class="field-label">السعر</span><span class="field-hint">اختياري — سيبه فاضي لو لسه مش متاح</span></div>
       <span class="input-wrap"><input class="num" id="u_price" type="text" inputmode="decimal" value="${esc(u.price || '')}" placeholder="3,000,000"><span class="suffix">ج.م</span></span></div>
     <div class="field"><div class="field-top"><span class="field-label">الأوفر برايس</span></div>
       <span class="input-wrap"><input class="num" id="u_overPrice" type="text" inputmode="decimal" value="${esc(u.overPrice || '')}" placeholder="0"><span class="suffix">ج.م</span></span></div>
@@ -1093,7 +1093,9 @@ async function saveUnit(id) {
     if (!project) { fail('اسم المشروع مطلوب.'); return; }
     const priceRaw = rawVal('u_price'), spaceRaw = rawVal('u_space'), downRaw = rawVal('u_down');
     const yearsRaw = rawVal('u_years'), yearRaw = rawVal('u_deliveryYear'), overRaw = rawVal('u_overPrice');
-    if (!looksNumeric(priceRaw) || !(num(priceRaw) > 0)) { fail('سعر الوحدة مطلوب ورقم أكبر من صفر.'); return; }
+    /* السعر اختياري: الوحدة ممكن تتسجل من غير سعر وتتكتب «السعر عند التواصل».
+       بس لو اتكتب رقم لازم يكون رقم موجب. */
+    if (priceRaw && (!looksNumeric(priceRaw) || !(num(priceRaw) > 0))) { fail('السعر لازم يكون رقم أكبر من صفر، أو سيبه فاضي.'); return; }
     if (!looksNumeric(yearsRaw) || !(num(yearsRaw) > 0)) { fail('سنوات التقسيط مطلوبة.'); return; }
     if (spaceRaw && (!looksNumeric(spaceRaw) || num(spaceRaw) <= 0)) { fail('المساحة لازم تكون رقم أكبر من صفر.'); return; }
     if (downRaw && (!looksNumeric(downRaw) || num(downRaw) < 0 || num(downRaw) > 100)) { fail('المقدم نسبة بين 0 و100%.'); return; }
@@ -1202,13 +1204,17 @@ function matchHTML() {
     <p class="note">الترتيب بالأقرب لطلب العميل: المنطقة والنوع والميزانية والتسليم والحالة. «ابدأ بيه» بيطلع بس لما المنطقة والنوع يطابقوا.</p>`;
 }
 
+function priceLine(u) {
+    return Number(u.price) > 0 ? `${money(u.price)} ج.م` : 'السعر عند التواصل';
+}
+
 function matchUnitRow(m) {
     const u = m.unit;
     return `<button class="li" data-act="openUnit" data-id="${u.id}">
       <span class="li-main">
         <span class="li-top"><span class="li-name">${esc(u.project)}</span>${bandChip(m.band)}</span>
         <span class="li-sub">${esc(u.area)} · ${esc(typeLabel(u.type))} · ${esc(u.space || '—')} م² · تسليم ${esc(u.deliveryYear || '—')}</span>
-        <span class="li-sub">${money(u.price)} ج.م · مقدم ${esc(u.down || '—')}%</span>
+        <span class="li-sub">${priceLine(u)} · مقدم ${esc(u.down || '—')}%</span>
         ${m.reasons.length ? `<span class="chips-row" style="margin-top:5px">${m.reasons.map((r) => `<span class="chip ${r.k === 'status' ? 'bad' : 'warn'} plain">${esc(r.t)}</span>`).join('')}</span>` : ''}
         ${u.status !== 'متاح' ? `<span class="chips-row" style="margin-top:5px">${statusChip(u.status)}</span>` : ''}
       </span>
@@ -2163,7 +2169,7 @@ function openUnitPicker() {
     openSheet('املا من وحدة', S.data.units.length ? `<div class="list">${S.data.units.map((u) => `
       <button class="li" data-act="pickUnit" data-id="${u.id}">
         <span class="li-main"><span class="li-top"><span class="li-name">${esc(u.project)}</span>${statusChip(u.status)}</span>
-        <span class="li-sub">${esc(u.area)} · ${esc(typeLabel(u.type))} · ${money(u.price)} ج.م</span></span>
+        <span class="li-sub">${esc(u.area)} · ${esc(typeLabel(u.type))} · ${priceLine(u)}</span></span>
         <span class="li-side">‹</span></button>`).join('')}</div>` : `<div class="empty" style="margin:0">مفيش وحدات لسه.</div>`);
 }
 
@@ -2449,7 +2455,7 @@ function openOffer(clientId) {
       ${units.length ? `<div class="list">${units.map((u) => `
         <button class="li" data-act="offerPickUnit" data-id="${clientId}" data-unit="${u.id}">
           <span class="li-main"><span class="li-top"><span class="li-name">${esc(u.project)}</span>${statusChip(u.status)}</span>
-          <span class="li-sub">${esc(u.area || '—')} · ${esc(typeLabel(u.type))} · ${money(u.price)} ج.م</span></span>
+          <span class="li-sub">${esc(u.area || '—')} · ${esc(typeLabel(u.type))} · ${priceLine(u)}</span></span>
           <span class="li-side">‹</span></button>`).join('')}</div>`
         : `<div class="empty" style="margin:0">مفيش وحدات مسجلة. استخدم الحاسبة أو ضيف وحدة.</div>`}
       <p class="note">أي رقم في الرسالة جاي من الوحدة أو الحاسبة. لو السعر ناقص، الرسالة بتقول «السعر عند التواصل».</p>`);
