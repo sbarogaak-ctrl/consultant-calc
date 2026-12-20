@@ -22,9 +22,7 @@ function headerHTML(title, sub, back) {
     (back ? '<button class="iconbtn" onclick="back()">→</button>'
           : '<img class="brand" src="./assets/logo-160.png" alt="المستشار" width="34" height="34"/>') +
     '<div class="t"><h1>' + esc(title) + '</h1><div class="s">' + esc(sub || '') + '</div></div>' +
-    '<select onchange="switchUser(this.value)" style="background:var(--navy-850);color:var(--cream);border:1px solid var(--line-2);border-radius:10px;padding:7px 8px;font-family:inherit;font-size:12px">' +
-      (S.people || []).map((p) => '<option value="' + esc(p.name) + '"' + (p.name === S.me ? ' selected' : '') + '>' + esc(p.name) + ' · ' + ROLE_AR[p.role] + '</option>').join('') +
-    '</select>' +
+    '<span class="me-chip">' + esc(S.me || '') + ' · ' + esc(ROLE_AR[(me() || {}).role] || '') + '</span>' +
     '<button class="iconbtn" onclick="newClient()">+</button></div>';
 }
 
@@ -379,4 +377,15 @@ async function startFromServer() {
   setInterval(async () => {
     try { const ch = await runEngine(); if (ch) render(); } catch (e) {}
   }, 60000);
+  if (window.DB2 && DB2.configured() && DB2.token()) {
+    setInterval(async () => {
+      const sheetOpen = document.getElementById('sheet').classList.contains('open');
+      if (sheetOpen || document.hidden) return;
+      try {
+        await DB2.flush();
+        const d = await DB2.pull();
+        if (d && (d.clients || []).length) { S = hydrate(d); render(); }
+      } catch (e) {}
+    }, 90000);
+  }
 })();
