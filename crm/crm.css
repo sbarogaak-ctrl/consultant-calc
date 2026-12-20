@@ -260,3 +260,14 @@ textarea.txt:focus{border-color:rgba(201,164,105,.7)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 .fade-in{animation:fade .22s ease both}
 @keyframes fade{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+
+/* ---------- code lock ---------- */
+.lock-wrap{position:relative;z-index:1;max-width:520px;margin:0 auto;padding:46px 20px 30px;display:flex;flex-direction:column;align-items:center;text-align:center}
+.lock-logo{width:72px;height:72px;border-radius:18px;box-shadow:0 16px 34px -18px rgba(0,0,0,.9)}
+.lock-title{margin:14px 0 4px;font-size:21px;font-weight:700;letter-spacing:-.2px;white-space:nowrap}
+.lock-sub{margin:0 0 18px;font-size:12.5px;color:var(--cream-3);line-height:1.5}
+.lock-card{width:100%;text-align:start;padding:15px 14px 14px;border-radius:var(--r-lg);border:1px solid var(--line);background:linear-gradient(180deg,var(--navy-800),var(--navy-850));box-shadow:var(--shadow-card)}
+.lock-card .btn{height:46px}
+.warn-box{margin-top:10px;padding:10px 12px;border-radius:12px;border:1px solid rgba(226,165,78,.35);background:rgba(226,165,78,.09);color:#EFC078;font-size:11.5px;line-height:1.65}
+.warn-box strong{color:#F3CD92}
+.li-last{color:var(--cream-4)}

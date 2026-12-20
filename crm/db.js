@@ -58,8 +58,9 @@ export async function clearAll() {
 }
 
 export async function getMeta(k, fallback) {
-    const v = await run('meta', 'readonly', (os) => wrap(os.get(k)));
-    return v === undefined ? fallback : v;
+    const rec = await run('meta', 'readonly', (os) => wrap(os.get(k)));
+    if (rec === undefined || rec === null) return fallback;
+    return Object.prototype.hasOwnProperty.call(rec, 'value') ? rec.value : rec;
 }
 export const setMeta = (k, value) => put('meta', { k, value });
 

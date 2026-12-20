@@ -4,6 +4,7 @@
    ============================================================ */
 import * as DB from './db.js';
 import { planCalc, num, isoDate } from '../calc-engine.js';
+import * as SYNC from './sync.js';
 import {
     AREAS, TYPES, STAGES, UNIT_STATUS, PURPOSES, PAY_METHODS, TOUCH_TYPES,
     typeLabel, stageLabel, parseQuery, filterUnits,
@@ -35,7 +36,7 @@ const S = {
     route: 'home',
     data: { clients: [], units: [], activities: [] },
     ui: {
-        q: '', stage: 'all',
+        q: '', stage: 'all', dueTab: 'today',
         unitQ: '', unitStatus: 'all',
         matchMode: 'client', matchClientId: null, matchUnitId: null,
         searchQ: '', searchF: null
@@ -45,7 +46,8 @@ const S = {
         useInterest: false, interestPct: '10', useEsc: false, escalationPct: '10', balloon: '0',
         contractDate: todayISO(), firstDate: addMonthsISO(todayISO(), 1), deliveryDate: addMonthsISO(todayISO(), 18)
     },
-    meta: { lastBackupAt: null, schema: DB.SCHEMA }
+    meta: { lastBackupAt: null, schema: DB.SCHEMA },
+    lock: { mode: 'loading', salt: null, hash: null, attempts: 0, until: 0, err: '' }
 };
 
 /* ---------- tiny ui bits ---------- */
@@ -87,10 +89,20 @@ function bandChip(band) {
 }
 
 /* ---------- derived lists (one source for both counter and list) ---------- */
-const dueClients = () => {
+const DUE_TABS = [{ k: 'today', t: 'النهاردة' }, { k: 'tomorrow', t: 'بكرة' }, { k: 'week', t: 'الأسبوع' }];
+
+const dueClients = (tab) => {
     const t = todayISO();
+    const tomorrow = addDays(t, 1);
+    const weekEnd = addDays(t, 7);
+    const mode = tab || 'today';
     return S.data.clients
-        .filter((c) => !c.archivedAt && c.nextFollowUp && c.nextFollowUp <= t)
+        .filter((c) => {
+            if (c.archivedAt || !c.nextFollowUp) return false;
+            if (mode === 'today') return c.nextFollowUp <= t;
+            if (mode === 'tomorrow') return c.nextFollowUp === tomorrow;
+            return c.nextFollowUp > tomorrow && c.nextFollowUp <= weekEnd;
+        })
         .sort((a, b) => (a.nextFollowUp < b.nextFollowUp ? -1 : a.nextFollowUp > b.nextFollowUp ? 1 : 0));
 };
 const noFollowClients = () => S.data.clients.filter((c) => !c.archivedAt && !c.nextFollowUp);
@@ -133,6 +145,134 @@ function tabbarHTML() {
       </button>`).join('')}</div></nav>`;
 }
 
+/* ---------- code lock ---------- */
+const hex = (buf) => Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+function randomSalt() {
+    const a = new Uint8Array(16);
+    (window.crypto || {}).getRandomValues ? window.crypto.getRandomValues(a) : a.forEach((_, i) => { a[i] = Math.floor(Math.random() * 256); });
+    return hex(a.buffer);
+}
+async function hashCode(code, salt) {
+    const text = `${salt}:${code}`;
+    try {
+        if (window.crypto && window.crypto.subtle) {
+            const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+            return 'sha:' + hex(buf);
+        }
+    } catch (e) { /* fall through */ }
+    let h = 0;
+    for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0;
+    return 'fb:' + (h >>> 0).toString(16);
+}
+
+function lockHTML() {
+    const setup = S.lock.mode === 'setup';
+    const wait = Math.max(0, Math.ceil((S.lock.until - Date.now()) / 1000));
+    return `<div class="lock-wrap">
+      <img class="lock-logo" src="./icons/icon-192.png" alt="المستشار" width="72" height="72" />
+      <h1 class="lock-title">المستشار CRM</h1>
+      <p class="lock-sub">${setup ? 'أول مرة تفتح التطبيق — حدد كود تدخله كل مرة.' : 'ادخل الكود عشان تفتح.'}</p>
+      <div class="lock-card">
+        <div class="field">
+          <div class="field-top"><span class="field-label">${setup ? 'الكود الجديد' : 'الكود'}</span><span class="field-label">${setup ? '٤ لـ ٦ أرقام' : ''}</span></div>
+          <span class="input-wrap"><input class="num" id="lockCode" type="password" inputmode="numeric" maxlength="6" placeholder="••••" autocomplete="off"></span>
+        </div>
+        ${setup ? `<div class="field">
+          <div class="field-top"><span class="field-label">تأكيد الكود</span></div>
+          <span class="input-wrap"><input class="num" id="lockCode2" type="password" inputmode="numeric" maxlength="6" placeholder="••••" autocomplete="off"></span>
+        </div>` : ''}
+        <p class="err-line" id="lockErr" ${S.lock.err ? '' : 'hidden'}>${esc(S.lock.err || '')}</p>
+        <button class="btn primary block" data-act="${setup ? 'saveCode' : 'unlock'}" ${wait > 0 ? 'disabled' : ''}>${wait > 0 ? `استنى ${wait} ثانية` : (setup ? 'احفظ الكود وابدأ' : 'افتح')}</button>
+        ${setup
+            ? `<div class="warn-box"><strong>مهم قبل ما تحفظ:</strong> الكود مش بيتحفظ عند حد غيرك، ومفيش استرجاع لو نسيته. لو ضاع، الطريقة الوحيدة إنك تمسح بيانات الموقع وتبدأ من الأول — وبيانات العملاء والوحدات تتمسح معاها. سجّله في مكان آمن.
+            <br>وده قفل شاشة على الجهاز، مش تشفير للبيانات.</div>`
+            : `<p class="note">نسيت الكود؟ مفيش استرجاع. لو ضاع، امسح بيانات الموقع وابدأ من الأول (والبيانات تتمسح معاها).</p>`}
+      </div>
+    </div>`;
+}
+
+async function saveCode() {
+    const c1 = (($('#lockCode') || {}).value || '').trim();
+    const c2 = (($('#lockCode2') || {}).value || '').trim();
+    const err = $('#lockErr');
+    if (!/^[0-9]{4,6}$/.test(c1)) { err.hidden = false; err.textContent = 'الكود لازم يكون ٤ لـ ٦ أرقام.'; return; }
+    if (c1 !== c2) { err.hidden = false; err.textContent = 'الكودين مش زي بعض.'; return; }
+    const salt = randomSalt();
+    const hash = await hashCode(c1, salt);
+    await DB.setMeta('lockSalt', salt);
+    await DB.setMeta('lockHash', hash);
+    S.lock.salt = salt;
+    S.lock.hash = hash;
+    S.lock.mode = 'open';
+    await loadData();
+    render();
+    toast('الكود اتحفظ — التطبيق اتفتح');
+}
+
+async function doUnlock() {
+    if (Date.now() < S.lock.until) return;
+    const code = (($('#lockCode') || {}).value || '').trim();
+    const err = $('#lockErr');
+    if (!/^[0-9]{4,6}$/.test(code)) { S.lock.err = 'ادخل الكود (أرقام).'; render(); return; }
+    const h = await hashCode(code, S.lock.salt);
+    if (h === S.lock.hash) {
+        S.lock.mode = 'open';
+        S.lock.err = '';
+        S.lock.attempts = 0;
+        await loadData();
+        render();
+        return;
+    }
+    S.lock.attempts += 1;
+    if (S.lock.attempts >= 5) {
+        S.lock.until = Date.now() + 30000;
+        S.lock.attempts = 0;
+        S.lock.err = 'كود غلط ٥ مرات — استنى ٣٠ ثانية.';
+    } else {
+        S.lock.err = `كود غلط — فاضل ${5 - S.lock.attempts} محاولات قبل الانتظار.`;
+    }
+    render();
+}
+
+function lockNow() {
+    S.lock.mode = 'locked';
+    S.lock.err = '';
+    closeSheet();
+    render();
+}
+
+function openChangeCode() {
+    openSheet('تغيير الكود', `
+      <div class="field"><div class="field-top"><span class="field-label">الكود الحالي</span></div>
+        <span class="input-wrap"><input class="num" id="cc_old" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></span></div>
+      <div class="field"><div class="field-top"><span class="field-label">الكود الجديد</span><span class="field-label">٤ لـ ٦ أرقام</span></div>
+        <span class="input-wrap"><input class="num" id="cc_new" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></span></div>
+      <div class="field"><div class="field-top"><span class="field-label">تأكيد الكود الجديد</span></div>
+        <span class="input-wrap"><input class="num" id="cc_new2" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></span></div>
+      <p class="err-line" id="ccErr" hidden></p>
+      <button class="btn primary block" style="margin-top:8px" data-act="doChangeCode">احفظ الكود الجديد</button>
+      <div class="warn-box" style="margin-top:10px">لو نسيت الكود مفيش استرجاع — البيانات محلية على الجهاز، والطريقة الوحيدة تمسح بيانات الموقع وتبدأ من الأول.</div>`);
+}
+
+async function doChangeCode() {
+    const oldC = (($('#cc_old') || {}).value || '').trim();
+    const n1 = (($('#cc_new') || {}).value || '').trim();
+    const n2 = (($('#cc_new2') || {}).value || '').trim();
+    const err = $('#ccErr');
+    if (await hashCode(oldC, S.lock.salt) !== S.lock.hash) { err.hidden = false; err.textContent = 'الكود الحالي غلط.'; return; }
+    if (!/^[0-9]{4,6}$/.test(n1)) { err.hidden = false; err.textContent = 'الكود الجديد لازم ٤ لـ ٦ أرقام.'; return; }
+    if (n1 !== n2) { err.hidden = false; err.textContent = 'الكودين الجداد مش زي بعض.'; return; }
+    const salt = randomSalt();
+    const hash = await hashCode(n1, salt);
+    await DB.setMeta('lockSalt', salt);
+    await DB.setMeta('lockHash', hash);
+    S.lock.salt = salt;
+    S.lock.hash = hash;
+    closeSheet();
+    render();
+    toast('الكود اتغير');
+}
+
 /* ---------- router ---------- */
 function go(route) {
     if (S.route === route) { render(); return; }
@@ -142,6 +282,7 @@ function go(route) {
 }
 
 function render() {
+    if (S.lock.mode !== 'open') { $('#app').innerHTML = lockHTML(); return; }
     const r = S.route;
     let body = '';
     if (r === 'home') body = homeHTML();
@@ -157,7 +298,8 @@ function render() {
 
 /* ---------- home ---------- */
 function homeHTML() {
-    const due = dueClients();
+    const tab = S.ui.dueTab || 'today';
+    const due = dueClients(tab);
     const backList = returningClients();
     const none = noFollowClients();
     const q = S.ui.q.trim();
@@ -190,9 +332,12 @@ function homeHTML() {
     </section>` : ''}
 
     <section class="card">
-      <div class="card-head"><h2 class="card-title">متابعات النهاردة</h2><span class="card-hint">${dueShown.length} عميل</span></div>
+      <div class="card-head"><h2 class="card-title">المتابعات</h2><span class="card-hint">${dueShown.length} عميل</span></div>
+      <div class="seg" style="margin-bottom:8px">
+        ${DUE_TABS.map((x) => `<button type="button" data-duetab="${x.k}" aria-pressed="${tab === x.k}">${x.t} · ${dueClients(x.k).length}</button>`).join('')}
+      </div>
       ${dueShown.length ? `<div class="list">${dueShown.map((c) => homeRow(c, today)).join('')}</div>`
-        : `<p class="hint-line">${S.data.clients.length ? `مفيش متابعة مستحقة النهاردة${q ? ' بالبحث ده' : ''}.` : 'مفيش عملاء لسه.'}</p>`}
+        : `<p class="hint-line">${S.data.clients.length ? `مفيش متابعة ${tab === 'today' ? 'مستحقة النهاردة' : tab === 'tomorrow' ? 'مستحقة بكرة' : 'في باقي الأسبوع'}${q ? ' بالبحث ده' : ''}.` : 'مفيش عملاء لسه.'}</p>`}
     </section>
 
     <section class="card">
@@ -207,15 +352,31 @@ function homeHTML() {
     </div>`;
 }
 
+function lastTouchOf(clientId) {
+    const list = S.data.activities.filter((a) => a.clientId === clientId);
+    if (!list.length) return null;
+    return list.reduce((a, b) => (a.ts > b.ts ? a : b));
+}
+
 function homeRow(c, today) {
     const late = c.nextFollowUp ? daysDiff(today, c.nextFollowUp) : null;
     const badge = c.nextFollowUp
-        ? (late > 0 ? `<span class="chip bad">متأخر ${late} يوم</span>` : `<span class="chip ok">النهاردة</span>`)
+        ? (late > 0 ? `<span class="chip bad">متأخر ${late} يوم</span>` : late === 0 ? `<span class="chip ok">النهاردة</span>` : `<span class="chip neutral">${esc(fmtDate(c.nextFollowUp))}</span>`)
         : `<span class="chip neutral">بدون متابعة</span>`;
+    const interest = [
+        c.budgetTo ? `لحد ${money(c.budgetTo)}` : (c.budgetFrom ? `من ${money(c.budgetFrom)}` : ''),
+        (c.areas || []).join(' · '),
+        (c.types || []).map(typeLabel).join(' · ')
+    ].filter(Boolean).join(' · ');
+    const last = lastTouchOf(c.id);
+    const comment = last
+        ? `آخر نشاط: ${last.type}${last.result ? ' — ' + last.result : ''}${last.nextStep ? ' · الجاي: ' + last.nextStep : ''} · ${fmtDate(isoOf(last.ts))}`
+        : (c.notes ? `ملاحظة: ${c.notes}` : 'مفيش نشاط مسجل');
     return `<button class="li" data-act="openClient" data-id="${c.id}">
       <span class="li-main">
         <span class="li-top"><span class="li-name">${esc(c.name)}</span>${badge}</span>
-        <span class="li-sub">${esc(c.phone || 'من غير رقم')} · ${esc(c.nextFollowUp ? fmtDate(c.nextFollowUp) : 'مفيش تاريخ')}</span>
+        <span class="li-sub">${esc(c.phone || 'من غير رقم')}${interest ? ' · ' + esc(interest) : ''}</span>
+        <span class="li-sub li-last">${esc(comment)}</span>
       </span>
       <span class="li-side">‹</span>
     </button>`;
@@ -393,7 +554,7 @@ async function saveClient(id, force) {
     await DB.put('clients', obj);
     const i = S.data.clients.findIndex((x) => x.id === obj.id);
     if (i >= 0) S.data.clients[i] = obj; else S.data.clients.push(obj);
-    DB.scheduleSnapshot(S.data);
+    afterChange();
     closeSheet();
     render();
     toast(id ? 'اتحفظ التعديل' : 'العميل اتضاف');
@@ -503,7 +664,7 @@ async function saveTouch(clientId) {
         c.updatedAt = Date.now();
         await DB.put('clients', c);
     }
-    DB.scheduleSnapshot(S.data);
+    afterChange();
     closeSheet();
     render();
     openClient(clientId);
@@ -637,7 +798,7 @@ async function saveUnit(id) {
     await DB.put('units', obj);
     const i = S.data.units.findIndex((x) => x.id === id);
     if (i >= 0) S.data.units[i] = obj; else S.data.units.push(obj);
-    DB.scheduleSnapshot(S.data);
+    afterChange();
     closeSheet();
     render();
     toast(id ? 'اتحفظ التعديل' : 'الوحدة اتضافت');
@@ -976,6 +1137,12 @@ function settingsHTML() {
       <div class="row"><span class="lab">آخر نسخة احتياطية</span><span class="val">${esc(b)}</span></div>
     </div>
     <div class="divider"></div>
+    <div class="row"><span class="lab">قفل التطبيق <small>بكود، بيتطلب كل مرة تفتح</small></span><span class="val">مفعّل</span></div>
+    <div class="actions" style="margin:8px 0 0">
+      <button class="btn ghost" data-act="lockNow">اقفل دلوقتي</button>
+      <button class="btn ghost" data-act="openChangeCode">تغيير الكود</button>
+    </div>
+    <div class="divider"></div>
     <div class="actions" style="margin:0">
       <button class="btn gold" data-act="exportJson">تصدير JSON</button>
       <button class="btn ghost" data-act="exportCsv">تصدير CSV</button>
@@ -984,6 +1151,8 @@ function settingsHTML() {
       <button class="btn ghost wide" data-act="pickImport">استيراد JSON</button>
     </div>
     <input type="file" id="importFile" accept="application/json,.json" hidden />
+    <div class="divider"></div>
+    ${syncSectionHTML()}
     <div class="divider"></div>
     <button class="btn danger block" data-act="openClear">امسح كل البيانات</button>
     <p class="note">النسخة الاحتياطية بتتخزن محليًا مع كل تعديل، وآخر ${12} نسخة بتتحفظ.</p>`;
@@ -1195,7 +1364,7 @@ async function doArchive(clientId) {
     const row = { id: uid('ac'), clientId, type: 'أرشيف', ts, date: todayISO(), result: c.archiveReason + (days > 0 ? ` · يرجع بعد ${days} يوم` : ' · من غير ميعاد رجوع'), nextStep: '' };
     await DB.put('activities', row);
     S.data.activities.push(row);
-    DB.scheduleSnapshot(S.data);
+    afterChange();
     closeSheet();
     render();
     toast(days > 0 ? `اتأرشف — هيرجع في «رجعوا تاني» بعد ${days} يوم` : 'اتأرشف من غير ميعاد رجوع');
@@ -1217,7 +1386,7 @@ async function unarchiveClient(clientId, silent) {
         await DB.put('activities', row);
         S.data.activities.push(row);
     }
-    DB.scheduleSnapshot(S.data);
+    afterChange();
     closeSheet();
     render();
     openClient(clientId);
@@ -1281,7 +1450,7 @@ async function mergeInto(existingId) {
     await DB.put('activities', row);
     S.data.activities.push(row);
     S.ui.dupDraft = null;
-    DB.scheduleSnapshot(S.data);
+    afterChange();
     closeSheet();
     render();
     openClient(existing.id);
@@ -1298,10 +1467,95 @@ async function forceNewClient() {
     await DB.put('clients', obj);
     S.data.clients.push(obj);
     S.ui.dupDraft = null;
-    DB.scheduleSnapshot(S.data);
+    afterChange();
     closeSheet();
     render();
     toast('العميل اتضاف ككارت جديد');
+}
+
+/* ---------- google sync wiring ---------- */
+function afterChange() {
+    DB.scheduleSnapshot(S.data);
+    SYNC.scheduleSync(() => runSync({ auto: true }));
+}
+
+const countOf = (d) => ({
+    clients: (d.clients || []).length, units: (d.units || []).length, activities: (d.activities || []).length
+});
+
+function syncSectionHTML() {
+    const configured = SYNC.configured();
+    const st = SYNC.sync;
+    const status = !configured ? 'محتاج إعداد' : st.connected ? 'متصل' : 'مش متصل';
+    return `
+    <div class="divider"></div>
+    <div class="card-head" style="margin-bottom:4px"><h2 class="card-title">مزامنة جوجل</h2><span class="card-hint">${status}</span></div>
+    <p class="hint-line">كل جهاز بيربط حسابه هو. الملف بيتخزن في المساحة المخفية بتاعة التطبيق في درايفك (appDataFolder) ومش بيظهر في ملفاتك.</p>
+    ${configured ? `
+      <div class="actions" style="margin:8px 0 0">
+        <button class="btn ${st.connected ? 'ghost' : 'gold'}" data-act="syncConnect">${st.connected ? 'متصل ✓' : 'اربط جوجل'}</button>
+        <button class="btn ghost" data-act="syncNowBtn" ${st.connected ? '' : 'disabled'}>زامن دلوقتي</button>
+      </div>
+      ${st.connected ? `<button class="btn ghost block" style="margin-top:8px" data-act="syncDisconnect">افصل الحساب</button>` : ''}
+      <p class="note">آخر مزامنة: ${st.lastSyncAt ? esc(fmtDateTime(st.lastSyncAt)) : 'لسه'}${st.error ? ` · آخر خطأ: ${esc(st.error)}` : ''}</p>`
+    : `<div class="warn-box">زرار «اربط جوجل» معطّل لحد ما يتحط Client ID في ملف الإعداد <span class="ltr">crm/config.js</span>. التصدير والاستيراد شغالين عادي من غير مزامنة.</div>
+       <button class="btn ghost block" style="margin-top:8px" disabled>اربط جوجل — محتاج الإعداد</button>`}`;
+}
+
+async function runSync(opts) {
+    const { interactive = false, auto = false } = opts || {};
+    if (!SYNC.configured()) return;
+    const lastSyncAt = await DB.getMeta('lastSyncAt', null);
+    const res = await SYNC.syncNow({
+        data: S.data, lastSyncAt, interactive,
+        apply: async (remote) => { await DB.replaceAll(remote.data); await loadData(); }
+    });
+    if (res.action === 'conflict') { openConflict(res); return; }
+    if (res.action === 'pull') { await loadData(); render(); if (!auto) toast('اتحدث من الدرايف'); }
+    else if (res.action === 'push' && !auto) toast('اتزامن مع الدرايف');
+    else if (res.action === 'same' && !auto) toast('كله متزامن');
+    else if (res.action === 'error' && !auto) toast('المزامنة فشلت: ' + (SYNC.sync.error || ''));
+    if (res.action !== 'conflict') await DB.setMeta('lastSyncAt', SYNC.sync.lastSyncAt || lastSyncAt);
+    if (!auto) render();
+}
+
+function openConflict(res) {
+    S.ui.conflict = res;
+    const l = countOf(S.data);
+    const r = countOf(res.remote.data);
+    openSheet('مين يكسب؟', `
+      <p class="hint-line">الجهاز والدرايف فيهم نسختين مختلفتين، والاتنين اتغيروا. مفيش دمج أوتوماتيك — اختار النسخة اللي تكسب.</p>
+      <div class="rows">
+        <div class="row"><span class="lab">نسخة الجهاز <small>${esc(fmtDateTime(res.localSavedAt))}</small></span><span class="val">${l.clients} عميل · ${l.units} وحدة</span></div>
+        <div class="row"><span class="lab">نسخة الدرايف <small>${esc(fmtDateTime(res.remoteSavedAt))}</small></span><span class="val">${r.clients} عميل · ${r.units} وحدة</span></div>
+      </div>
+      <div class="actions" style="margin:10px 0 0">
+        <button class="btn primary" data-act="syncTakeLocal">نسخة الجهاز تكسب</button>
+        <button class="btn ghost" data-act="syncTakeRemote">نسخة الدرايف تكسب</button>
+      </div>`);
+}
+
+async function syncTakeLocal() {
+    const res = S.ui.conflict;
+    if (!res) return;
+    try {
+        await SYNC.pushForce(S.data, res.file ? res.file.id : null);
+        await DB.setMeta('lastSyncAt', Date.now());
+        closeSheet();
+        render();
+        toast('نسخة الجهاز اتبعتت للدرايف');
+    } catch (e) { toast('فشل: ' + (e.message || e)); }
+}
+
+async function syncTakeRemote() {
+    const res = S.ui.conflict;
+    if (!res) return;
+    await DB.replaceAll(res.remote.data);
+    await loadData();
+    await DB.setMeta('lastSyncAt', Date.now());
+    closeSheet();
+    render();
+    toast('اتاخدت نسخة الدرايف');
 }
 
 /* ---------- events ---------- */
@@ -1321,6 +1575,9 @@ function onClick(e) {
         seg.setAttribute('aria-pressed', 'true');
         return;
     }
+
+    const dueTab = e.target.closest('[data-duetab]');
+    if (dueTab) { S.ui.dueTab = dueTab.dataset.duetab; render(); return; }
 
     const stageBtn = e.target.closest('[data-stage]');
     if (stageBtn) { S.ui.stage = stageBtn.dataset.stage; render(); return; }
@@ -1359,6 +1616,16 @@ function onClick(e) {
     switch (act.dataset.act) {
         case 'closeSheet': closeSheet(); break;
         case 'openSettings': openSettings(); break;
+        case 'saveCode': saveCode(); break;
+        case 'unlock': doUnlock(); break;
+        case 'lockNow': lockNow(); break;
+        case 'syncConnect': syncConnect(); break;
+        case 'syncNowBtn': runSync({ interactive: true }); break;
+        case 'syncDisconnect': SYNC.disconnect(); render(); toast('اتفصل الحساب'); break;
+        case 'syncTakeLocal': syncTakeLocal(); break;
+        case 'syncTakeRemote': syncTakeRemote(); break;
+        case 'openChangeCode': openChangeCode(); break;
+        case 'doChangeCode': doChangeCode(); break;
         case 'newClient': openClientForm(null); break;
         case 'editClient': openClientForm(id); break;
         case 'saveClient': saveClient(id); break;
@@ -1418,6 +1685,7 @@ function onClick(e) {
 
 function onInput(e) {
     const t = e.target;
+    if (t.id === 'lockCode' || t.id === 'lockCode2') return;
     if (t.id === 'homeSearch' || t.id === 'clientSearch') { S.ui.q = t.value; renderKeep(t.id); return; }
     if (t.id === 'unitSearch') { S.ui.unitQ = t.value; renderKeep(t.id); return; }
     if (t.id === 'smartQ') { S.ui.searchQ = t.value; return; }
@@ -1588,7 +1856,7 @@ async function reallyDeleteClient(id) {
     S.data.clients = S.data.clients.filter((x) => x.id !== id);
     S.data.activities = S.data.activities.filter((a) => a.clientId !== id);
     if (S.ui.matchClientId === id) S.ui.matchClientId = null;
-    DB.scheduleSnapshot(S.data);
+    afterChange();
     closeSheet();
     render();
     toast('العميل اتمسح');
@@ -1598,10 +1866,21 @@ async function reallyDeleteUnit(id) {
     await DB.remove('units', id);
     S.data.units = S.data.units.filter((x) => x.id !== id);
     if (S.ui.matchUnitId === id) S.ui.matchUnitId = null;
-    DB.scheduleSnapshot(S.data);
+    afterChange();
     closeSheet();
     render();
     toast('الوحدة اتمسحت');
+}
+
+async function syncConnect() {
+    try {
+        await SYNC.connect(true);
+        toast('اتصل بجوجل — بزامن دلوقتي');
+        await runSync({ interactive: true });
+    } catch (e) {
+        toast(e.message === 'needs-config' ? 'محتاج Client ID في ملف الإعداد' : 'تعذر الاتصال بجوجل');
+        render();
+    }
 }
 
 /* ---------- boot ---------- */
@@ -1617,17 +1896,20 @@ async function init() {
     try {
         await DB.openDB();
         await DB.setMeta('schema', DB.SCHEMA);
-        await loadData();
     } catch (err) {
         $('#app').innerHTML = `<div class="empty" style="margin-top:40px">مش قادر أفتح التخزين على الجهاز.<br>${esc(err && err.message)}</div>`;
         return;
     }
+    const salt = await DB.getMeta('lockSalt', null);
+    const hash = await DB.getMeta('lockHash', null);
+    if (!salt || !hash) { S.lock.mode = 'setup'; }
+    else { S.lock.salt = salt; S.lock.hash = hash; S.lock.mode = 'locked'; }
     render();
     document.addEventListener('click', onClick);
     document.addEventListener('input', onInput);
     document.addEventListener('change', onChange);
     // expose a tiny read-only hook for the automated checks
-    window.__crm = { state: S, DB };
+    window.__crm = { state: S, DB, sync: SYNC };
 }
 
 /* the service worker must be registered even if the app boots after the load event */
@@ -1803,7 +2085,7 @@ async function offerSent(clientId) {
     if (c.stage === 'new') c.stage = 'contacted';
     c.updatedAt = ts;
     await DB.put('clients', c);
-    DB.scheduleSnapshot(S.data);
+    afterChange();
     S.ui.offer = null;
     closeSheet();
     render();

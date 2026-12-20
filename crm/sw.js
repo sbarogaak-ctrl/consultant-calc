@@ -1,5 +1,5 @@
 /* المستشار CRM — service worker (scope: /crm/) */
-const CACHE = 'crm-v1-0';
+const CACHE = 'crm-v1-1';
 
 /* the shared calculation engine lives one level up, at the repo root,
    so the calculator and the CRM import the exact same file */
@@ -9,6 +9,8 @@ const ASSETS = [
     './',
     './index.html',
     './app.js',
+    './config.js',
+    './sync.js',
     './db.js',
     './logic.js',
     './crm.css',
