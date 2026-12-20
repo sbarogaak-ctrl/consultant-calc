@@ -77,11 +77,11 @@
      3. the maths
      --------------------------------------------------------- */
   const DEFAULT_PLAN = {
-    id: 'current', name: '', price: '3000000', size: '110', netSize: '94.5',
-    downMode: 'percent', down: '30', years: '3', freq: 'monthly',
+    id: 'current', name: '', price: '', size: '', netSize: '',
+    downMode: 'percent', down: '', years: '', freq: 'monthly',
     useInterest: false, useEsc: false,
     interestPct: '0', escalationPct: '0', balloon: '0',
-    maintenancePct: '5', clubFee: '0', otherFees: '0',
+    maintenancePct: '', clubFee: '0', otherFees: '0',
     contractDate: isoDate(new Date()), firstDate: isoDate(addMonths(new Date(), 1)),
     deliveryDate: isoDate(addMonths(new Date(), 18))
   };
@@ -410,6 +410,20 @@
       ${opts.hint ? `<span class="field-note">${opts.hint}</span>` : ''}
     </label>`;
   }
+  function fieldNumber(k, label, scope, opts) {
+    opts = opts || {};
+    const st = state[scope];
+    const step = opts.step || 1;
+    return `<div class="field">
+      <span class="field-top"><span class="field-label">${label}</span></span>
+      <span class="input-wrap num-stepper">
+        <button type="button" class="step" data-step="${scope}.${k}" data-dir="1" data-stepby="${step}" aria-label="زيادة">+</button>
+        <input class="num" type="number" inputmode="decimal" step="${step}" min="${opts.min != null ? opts.min : 0}"${opts.max != null ? ` max="${opts.max}"` : ''} data-scope="${scope}" data-k="${k}" value="${esc(st[k])}" placeholder="${opts.ph || ''}" autocomplete="off">
+        ${opts.suffix ? `<span class="suffix">${opts.suffix}</span>` : ''}
+        <button type="button" class="step" data-step="${scope}.${k}" data-dir="-1" data-stepby="${step}" aria-label="تقليل">−</button>
+      </span>
+    </div>`;
+  }
   function fieldText(k, label, scope, opts) {
     opts = opts || {};
     return `<label class="field">
@@ -473,6 +487,7 @@
     <div class="screen-head">
       <h1 class="screen-title">خطة السداد</h1>
       <p class="screen-sub">اكتب الأرقام، والقسط بيتحسب في نفس اللحظة. مفيش زر احسب.</p>
+      <p class="example-note" id="exampleNote"${(!p.price || (!p.size && !p.netSize)) ? '' : ' hidden'}>الأرقام الباهتة مثال بس — مش محسوبة. اكتب أرقام وحدتك عشان الحساب يبدأ.</p>
     </div>
 
     <section class="hero" id="hero">
@@ -492,19 +507,19 @@
 
     <section class="card">
       <div class="card-head"><h2 class="card-title">الوحدة</h2><span class="card-hint">الجنيه المصري</span></div>
-      ${fieldMoney('price', 'سعر الوحدة', 'plan')}
+      ${fieldMoney('price', 'سعر الوحدة', 'plan', { ph: '3,000,000' })}
       <div class="field-grid">
-        ${fieldText('size', 'إجمالي المساحة', 'plan', { suffix: 'م²' })}
-        ${fieldText('netSize', 'المساحة الصافية', 'plan', { suffix: 'م²' })}
+        ${fieldText('size', 'إجمالي المساحة', 'plan', { suffix: 'م²', ph: '110' })}
+        ${fieldText('netSize', 'المساحة الصافية', 'plan', { suffix: 'م²', ph: '94.5' })}
       </div>
-      ${fieldText('name', 'اسم الوحدة (اختياري)', 'plan', { ph: 'مثال: بيرل تاور — ٩٤.٥ م' })}
+      ${fieldText('name', 'اسم الوحدة (اختياري)', 'plan', { ph: 'مثال: أمورادا — 137 م' })}
     </section>
 
     <section class="card">
       <div class="card-head"><h2 class="card-title">السداد</h2><span class="card-hint" data-out="downPctHint">—</span></div>
       ${seg('downMode', 'plan', [{ v: 'percent', t: 'مقدم %' }, { v: 'amount', t: 'مقدم مبلغ' }])}
-      ${downIsPct ? slider('down', 'plan', 0, 90, 1, 'نسبة المقدم', v => v + '%') : fieldMoney('down', 'مبلغ المقدم', 'plan')}
-      ${slider('years', 'plan', 0.25, 15, 0.25, 'مدة التقسيط', v => v + ' سنة')}
+      ${downIsPct ? fieldNumber('down', 'نسبة المقدم', 'plan', { step: 1, min: 0, max: 90, suffix: '%', ph: '30' }) : fieldMoney('down', 'مبلغ المقدم', 'plan')}
+      ${fieldNumber('years', 'مدة التقسيط', 'plan', { step: 0.5, min: 0.25, max: 15, suffix: 'سنة', ph: '3' })}
       ${seg('freq', 'plan', [{ v: 'monthly', t: 'شهري' }, { v: 'quarterly', t: 'ربع سنوي' }])}
       <div style="height:10px"></div>
       ${fieldMoney('balloon', 'دفعة التسليم', 'plan', { opt: 'اختياري', hint: 'بتتخصم من المقسط' })}
@@ -524,7 +539,7 @@
 
     <section class="card">
       <div class="card-head"><h2 class="card-title">الرسوم</h2><span class="card-hint">بتتضاف للسعر ومش بتتقسم</span></div>
-      ${slider('maintenancePct', 'plan', 0, 10, 0.5, 'وديعة الصيانة', v => v + '%')}
+      ${fieldNumber('maintenancePct', 'وديعة الصيانة', 'plan', { step: 0.5, min: 0, max: 10, suffix: '%', ph: '5' })}
       <div class="field-grid">
         ${fieldMoney('clubFee', 'رسوم النادي', 'plan')}
         ${fieldMoney('otherFees', 'رسوم أخرى', 'plan')}
@@ -768,8 +783,8 @@
     <section class="card">
       <div class="card-head"><h2 class="card-title">المساحات</h2><span class="card-hint">نفس حقول الخطة</span></div>
       <div class="field-grid">
-        ${fieldText('size', 'إجمالي المساحة', 'plan', { suffix: 'م²' })}
-        ${fieldText('netSize', 'المساحة الصافية', 'plan', { suffix: 'م²' })}
+        ${fieldText('size', 'إجمالي المساحة', 'plan', { suffix: 'م²', ph: '110' })}
+        ${fieldText('netSize', 'المساحة الصافية', 'plan', { suffix: 'م²', ph: '94.5' })}
       </div>
       <div class="calc-line" data-out="calcLoading"></div>
     </section>
@@ -1086,6 +1101,8 @@
     if (!r || !r.out) { updateSumbar(); return; }
     let map;
     try { map = r.out(); } catch (e) { console.error(e); return; }
+    const en = document.getElementById('exampleNote');
+    if (en) en.hidden = !(!state.plan.price || (!state.plan.size && !state.plan.netSize));
     Object.keys(map).forEach(k => {
       const node = document.querySelector(`[data-out="${k}"]`);
       if (!node) return;
@@ -1169,6 +1186,23 @@
       state[scope][k] = v;
       save(scope, state[scope]);
       renderScreen();
+      return;
+    }
+    const stp = e.target.closest('[data-step]');
+    if (stp) {
+      const [scope, key] = stp.dataset.step.split('.');
+      const by = Number(stp.dataset.stepby) || 1;
+      const dir = Number(stp.dataset.dir) || 1;
+      const cur = num(state[scope][key]);
+      let v = (Number.isFinite(cur) ? cur : 0) + dir * by;
+      const inp = document.querySelector(`input[data-scope="${scope}"][data-k="${key}"]`);
+      const min = inp ? Number(inp.min) : 0;
+      const max = inp && inp.max ? Number(inp.max) : Infinity;
+      v = clamp(Math.round(v * 100) / 100, Number.isFinite(min) ? min : 0, max);
+      state[scope][key] = String(v);
+      if (inp) inp.value = String(v);
+      save(scope, state[scope]);
+      update();
       return;
     }
     const tg = e.target.closest('[data-toggle]');

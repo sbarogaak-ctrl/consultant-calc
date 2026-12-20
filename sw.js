@@ -1,4 +1,4 @@
-const CACHE = 'calc-v5-resale-1';
+const CACHE = 'calc-v5-resale-2';
 const ASSETS = [
     "./index.html",
     "./app.js",
