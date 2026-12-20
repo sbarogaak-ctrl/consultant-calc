@@ -55,7 +55,18 @@ const DB = {
   }
 };
 
-let S = { clients: [], actions: [], campaigns: [], seq: 1 };
+let S = { clients: [], actions: [], campaigns: [], users: USERS.slice(), seq: 1 };
+
+/* أي حالة محفوظة من نسخة قديمة لازم تتظبط بدل ما تكسر الشاشة */
+function normalize(st) {
+  const s = st || {};
+  s.clients = Array.isArray(s.clients) ? s.clients : [];
+  s.actions = Array.isArray(s.actions) ? s.actions : [];
+  s.campaigns = Array.isArray(s.campaigns) ? s.campaigns : [];
+  s.users = (Array.isArray(s.users) && s.users.length) ? s.users : USERS.slice();
+  s.blocked = s.blocked || {};
+  return s;
+}
 let VIEW = { tab: 'today', clientId: null };
 
 const uid = (p) => p + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
