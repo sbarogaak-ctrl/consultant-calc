@@ -7,9 +7,10 @@
     endpoint: '',                 // /exec URL — يتحدد بعد النشر
     tokenKey: 'crm2.token',
     cursorKey: 'crm2.cursor',
+    snapKey: 'crm2.snap',
     queueKey: 'crm2.queue',
     userKey: 'crm2.user',
-    timeoutMs: 20000
+    timeoutMs: 45000
   };
 
   function configured() { return !!CFG.endpoint; }
@@ -107,6 +108,9 @@
     return flush().then(function () { return pull(); });
   }
 
+  function saveSnapshot(d) { try { localStorage.setItem(CFG.snapKey, JSON.stringify({ at: new Date().toISOString(), d: d })); } catch (e) {} }
+  function lastSnapshot() { return lsGet(CFG.snapKey, null); }
+
   function pendingCount() { return queue().length; }
 
   global.DB2 = {
@@ -114,6 +118,7 @@
     configured: configured,
     login: login, logout: logout, user: user, token: token,
     enqueue: enqueue, flush: flush, pull: pull, fullPull: fullPull, sync: sync,
-    pendingCount: pendingCount, newId: newId
+    pendingCount: pendingCount, newId: newId,
+    saveSnapshot: saveSnapshot, lastSnapshot: lastSnapshot
   };
 })(window);
