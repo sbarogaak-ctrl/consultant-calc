@@ -56,7 +56,9 @@ a{color:inherit}
 .app{position:relative;z-index:1;max-width:520px;margin:0 auto;padding-bottom:calc(var(--tabbar-h) + 26px + env(safe-area-inset-bottom))}
 .app-header{position:relative;display:flex;align-items:center;gap:10px;padding:13px 16px 8px}
 .app-logo{width:32px;height:auto;filter:drop-shadow(0 4px 10px rgba(0,0,0,.5));flex:0 0 auto}
-.app-brand{display:flex;flex-direction:column;gap:1px;min-width:0}
+.app-brand{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1 1 auto}
+.header-actions{display:flex;align-items:center;gap:8px;flex:0 0 auto;margin-inline-start:auto}
+.header-actions .icon-btn{margin-inline-start:0}
 .app-title{font-size:19px;font-weight:700;letter-spacing:-.2px;line-height:1.2;white-space:nowrap}
 .app-tag{font-size:11px;color:var(--cream-3);line-height:1.35;white-space:nowrap}
 .icon-btn{
@@ -297,6 +299,15 @@ html[dir="ltr"] select.sel{direction:ltr;text-align:left}
 html[dir="ltr"] .hero-value{text-align:left}
 html[dir="ltr"] .field-hint{text-align:right}
 html[dir="ltr"] .li-side{transform:scaleX(-1)}
+/* أسماء العملاء والمشاريع والملاحظات بالعربي جوه واجهة إنجليزي:
+   كل خانة بتاخد اتجاهها من أول حرف فيها، فما تطلعش مقلوبة ولا متقطوعة */
+html[dir="ltr"] .li-name,
+html[dir="ltr"] .li-sub,
+html[dir="ltr"] .row .val,
+html[dir="ltr"] .sheet-title,
+html[dir="ltr"] .card-title,
+html[dir="ltr"] textarea.txt,
+html[dir="ltr"] .empty{unicode-bidi:plaintext}
 html[dir="ltr"] .sheet-head{gap:10px}
 .lock-lang{background:none;border:0;color:var(--cream-4);font-family:inherit;font-size:12.5px;cursor:pointer;padding:8px 10px;border-radius:9px;text-decoration:underline;text-underline-offset:3px}
 .lock-lang:hover{color:var(--cream-2)}

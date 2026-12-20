@@ -17,6 +17,8 @@ const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nf0 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 const money = (n) => (Number.isFinite(Number(n)) && Number(n) > 0 ? nf0.format(Math.round(Number(n))) : '—');
+/* زي money بس الصفر بيتكتب 0 مش شرطة — المقدم 0% رقم حقيقي */
+const money0 = (n) => (Number.isFinite(Number(n)) ? nf0.format(Math.round(Number(n))) : '—');
 const pad = (n) => String(n).padStart(2, '0');
 const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 
@@ -97,7 +99,7 @@ function toast(msg) {
 
 let OPEN_SHEET = null;
 function openSheet(title, bodyHtml) {
-    OPEN_SHEET = { title, body: bodyHtml };
+    OPEN_SHEET = { title, body: bodyHtml, reopen: null };
     const host = $('#sheet-host');
     host.innerHTML = `<div class="sheet-veil" data-act="closeSheet"></div>
       <section class="sheet open" role="dialog" aria-modal="true" aria-label="${esc(title)}">
@@ -108,6 +110,12 @@ function openSheet(title, bodyHtml) {
     document.body.style.overflow = 'hidden';
     I18N.apply(host);
 }
+/* كل شيت بيتسجل معاه ازاي يتبني تاني من البيانات — عشان تبديل اللغة
+   يعيد رسمه بالكامل (تواريخ وأرقام وعدّادات) مش يترجم نص قديم */
+function sheetReopen(fn) {
+    if (OPEN_SHEET) OPEN_SHEET.reopen = fn;
+}
+
 function closeSheet() {
     OPEN_SHEET = null;
     const host = $('#sheet-host');
@@ -174,10 +182,12 @@ function headerHTML() {
         <span class="app-title">المستشار CRM</span>
         <span class="app-tag">عملاء · وحدات · متابعات</span>
       </div>
+      <div class="header-actions">
       <button class="icon-btn lang-btn" data-act="toggleLang" aria-label="${I18N.isEn() ? 'Switch to Arabic' : 'Switch to English'}" title="${I18N.isEn() ? 'Switch to Arabic' : 'Switch to English'}">${I18N.isEn() ? 'ع' : 'EN'}</button>
       <button class="icon-btn" data-act="openSettings" aria-label="الإعدادات">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2 2 2 0 1 1-4 0 1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 4.6 15a2 2 0 1 1 0-4 1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 11.5 4.6a2 2 0 1 1 4 0 1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9 2 2 0 1 1 0 4 1.7 1.7 0 0 0-1 .5Z"/></svg>
       </button>
+      </div>
     </header>`;
 }
 function tabbarHTML() {
@@ -231,6 +241,9 @@ async function bioAvailable() {
 }
 
 const RECOVERY_WARNING = 'حافظ على كود الاسترجاع. لو ضاع الكود وكود الاسترجاع ونسخة درايف مع بعض، ساعتها بس مش هيكون فيه طريقة غير المسح.';
+
+/* كلمة التأكيد وزرار المسح بيتبعوا لغة الواجهة: «مسح» في العربي، erase في الإنجليزي */
+const wipeWord = () => (I18N.isEn() ? 'erase' : 'مسح');
 
 function lockHTML() {
     const m = S.lock.mode;
@@ -450,13 +463,14 @@ function wipeFromLock() {
       <div class="field"><div class="field-top"><span class="field-label">اكتب كلمة «مسح» للتأكيد</span></div>
         <span class="input-wrap"><input class="num txt-ar" id="wipeWord" type="text" autocomplete="off"></span></div>
       <p class="err-line" id="wipeErr" hidden></p>
-      <button class="btn danger block" style="margin-top:8px" data-act="doWipeFromLock">امسح</button>
+      <button class="btn danger block" style="margin-top:8px" data-act="doWipeFromLock">${I18N.isEn() ? 'Erase' : 'امسح'}</button>
       <button class="btn ghost block" style="margin-top:8px" data-act="closeSheet">إلغاء</button>`);
+    sheetReopen(() => wipeFromLock());
 }
 
 async function doWipeFromLock() {
-    const w = (($('#wipeWord') || {}).value || '').trim();
-    if (w !== 'مسح') { const e = $('#wipeErr'); e.hidden = false; e.textContent = 'اكتب كلمة «مسح» بالظبط.'; return; }
+    const w = (($('#wipeWord') || {}).value || '').trim().toLowerCase();
+    if (w !== wipeWord()) { const e = $('#wipeErr'); e.hidden = false; e.textContent = 'اكتب كلمة «مسح» بالظبط.'; return; }
     await DB.snapshot(S.data);
     await DB.clearAll();
     for (const k of ['lockSalt', 'lockHash', 'recSalt', 'recHash', 'googleLinked', 'bioOn', 'bioCredId']) await DB.setMeta(k, null);
@@ -576,7 +590,8 @@ function openChangeCode() {
         <span class="input-wrap"><input class="num" id="cc_new2" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></span></div>
       <p class="err-line" id="ccErr" hidden></p>
       <button class="btn primary block" style="margin-top:8px" data-act="doChangeCode">احفظ الكود الجديد</button>
-      <div class="warn-box" style="margin-top:10px">كود الاسترجاع اللي عندك بيفضل شغال. ${RECOVERY_WARNING}</div>`);
+      <div class="warn-box" style="margin-top:10px"><span>كود الاسترجاع اللي عندك بيفضل شغال.</span> <span>${RECOVERY_WARNING}</span></div>`);
+    sheetReopen(() => openChangeCode());
 }
 
 async function doChangeCode() {
@@ -752,7 +767,7 @@ function homeHTML() {
     </div>
 
     <div class="stats">
-      <div class="stat"><span class="k">عملاء${archivedCount() ? ` · ${archivedCount()} مؤرشف` : ''}</span><span class="v">${activeClients().length}</span></div>
+      <div class="stat"><span class="k">العملاء${archivedCount() ? ` · ${archivedCount()} مؤرشف` : ''}</span><span class="v">${activeClients().length}</span></div>
       <div class="stat gold"><span class="k">متابعات ${DUE_TABS.find((x) => x.k === tab).t}</span><span class="v" data-out="dueCount">${due.length}</span></div>
       <div class="stat"><span class="k">وحدات</span><span class="v">${S.data.units.length}</span></div>
       <div class="stat"><span class="k">حجز وقفل</span><span class="v">${reservedCount()}</span></div>
@@ -801,7 +816,7 @@ function homeRow(c, today) {
         ? (late > 0 ? `<span class="chip bad">متأخر ${arDays(late)}</span>` : late === 0 ? `<span class="chip ok">النهاردة</span>` : `<span class="chip neutral">${esc(fmtDate(c.nextFollowUp))}</span>`)
         : `<span class="chip neutral">بدون متابعة</span>`;
     const interest = [
-        c.budgetTo ? `لحد ${money(c.budgetTo)}` : (c.budgetFrom ? `من ${money(c.budgetFrom)}` : ''),
+        (Number(c.budgetFrom) > 0 || Number(c.budgetTo) > 0) ? budgetText(c) : '',
         (c.areas || []).join(' · '),
         (c.types || []).map(typeLabel).join(' · ')
     ].filter(Boolean).join(' · ');
@@ -930,6 +945,7 @@ function clientFormHTML(c) {
 function openClientForm(id) {
     const c = id ? S.data.clients.find((x) => x.id === id) || {} : { stage: 'new', purpose: 'سكني', payMethod: 'تقسيط' };
     openSheet(id ? 'تعديل عميل' : 'عميل جديد', clientFormHTML(c));
+    sheetReopen(() => openClientForm(id));
     bindPicks();
 }
 
@@ -1091,6 +1107,7 @@ function openClient(id) {
     if (!c) return;
     try {
         openSheet(c.name, clientDetailHTML(c));
+        sheetReopen(() => openClient(id));
     } catch (err) {
         openBrokenCard('العميل', c.name, err, () => openClient(id));
     }
@@ -1106,6 +1123,7 @@ function openBrokenCard(kind, name, err, reopen) {
       ${detail ? `<details class="tech"><summary>تفاصيل تقنية</summary><code>${esc(detail)}</code></details>` : ''}
       <button class="btn primary block" style="margin-top:10px" data-act="repairData">صلّح البيانات</button>
       <button class="btn ghost block" style="margin-top:8px" data-act="closeSheet">إلغاء</button>`);
+    sheetReopen(() => openBrokenCard(kind, name, err, reopen));
 }
 
 function activityRowHTML(a) {
@@ -1138,6 +1156,7 @@ function openTouchForm(clientId) {
         <button class="btn primary" data-act="saveTouch" data-id="${clientId}">سجّل</button>
         <button class="btn ghost" data-act="closeSheet">إلغاء</button>
       </div>`);
+    sheetReopen(() => openTouchForm(clientId));
     bindPicks();
     const sw = $('#t_postpone');
     sw.addEventListener('click', () => sw.setAttribute('aria-checked', String(sw.getAttribute('aria-checked') !== 'true')));
@@ -1271,6 +1290,7 @@ function unitFormHTML(u) {
 function openUnitForm(id) {
     const u = id ? S.data.units.find((x) => x.id === id) || {} : { status: 'متاح', area: AREAS[0], type: 'apartment' };
     openSheet(id ? 'تعديل وحدة' : 'وحدة جديدة', unitFormHTML(u));
+    sheetReopen(() => openUnitForm(id));
     bindPicks();
 }
 
@@ -1356,6 +1376,7 @@ function openUnit(id) {
     if (!u) return;
     try {
         openSheet(u.project, unitDetailHTML(u));
+        sheetReopen(() => openUnit(id));
     } catch (err) {
         openBrokenCard('الوحدة', u.project, err, () => openUnit(id));
     }
@@ -1461,7 +1482,8 @@ function searchHTML() {
         const rows = filterUnits(S.data.units, f).sort((a, b) => Number(a.price || 0) - Number(b.price || 0));
         out = `<div class="card-head" style="margin-bottom:6px"><h2 class="card-title">فهمت</h2><span class="card-hint">اضغط على أي جزء تعدله</span></div>
         <div class="chips-row">${f.chips.map((c) => `<button class="chip ok btn" data-act="fixChip" data-k="${c.k}">${esc(c.label)}</button>`).join('')}
-          <button class="chip neutral btn plain" data-act="resetSearch">مسح</button></div>
+          <button class="chip neutral btn plain" data-act="resetSearch">امسح البحث</button></div>
+        ${(f.unknown && f.unknown.length) ? `<div class="warn-box" style="margin-top:8px"><span>الكلمات دي ما اتفهمتش</span>: ${f.unknown.map((w) => `<b dir="auto" data-no-i18n>${esc(w)}</b>`).join(' · ')} — <span>مش محسوبة في البحث — شيلها أو اكتبها بطريقة تانية.</span></div>` : ''}
         <div class="divider"></div>
         <div class="card-head" style="margin-bottom:4px"><h2 class="card-title">النتيجة</h2><span class="card-hint">${pl(rows.length, 'وحدة واحدة', 'وحدتين', 'وحدات', 'وحدة', 'وحدات')}</span></div>
         ${rows.length ? `<div class="list">${rows.map(unitRow).join('')}</div>` : `<p class="hint-line">مفيش وحدة في بياناتك تطابق اللي فهمته. عدّل جزء من فوق أو ضيف وحدات.</p>`}`;
@@ -1507,6 +1529,7 @@ function openFix(k) {
     }
     body += `<div class="divider"></div><button class="btn ghost block" data-act="clearChip" data-k="${k}">شيل الجزء ده من البحث</button>`;
     openSheet('تعديل: ' + (k === 'type' ? 'النوع' : k === 'area' ? 'المنطقة' : k === 'status' ? 'الحالة' : k === 'price' ? 'السعر' : 'الاستلام'), body);
+    sheetReopen(() => openFix(k));
 }
 
 function refreshSearch() {
@@ -1645,18 +1668,18 @@ function updateCalcOut() {
     if (!R.ok) {
         inst.textContent = '—';
         $('#calcSub').textContent = R.errors[0] || 'كمّل الأرقام';
-        $('#calcDown').textContent = R.down ? money(R.down) : '—';
+        $('#calcDown').textContent = money0(R.down);
         $('#calcTotal').textContent = '—';
         $('#calcRows').innerHTML = '';
         return;
     }
     inst.textContent = money(R.instalment);
     $('#calcSub').textContent = `${c.freq === 'monthly' ? 'شهري' : 'ربع سنوي'} · ${R.n} قسط · آخر قسط ${money(R.lastInstalment)}`;
-    $('#calcDown').textContent = money(R.down);
+    $('#calcDown').textContent = money0(R.down);
     $('#calcTotal').textContent = money(R.totalPaid);
     saveCalcDraft();
     $('#calcRows').innerHTML = [
-        ['المقدم', money(R.down) + ' ج.م'],
+        ['المقدم', money0(R.down) + ' ج.م'],
         ['المبلغ المقسط', money(R.financed) + ' ج.م'],
         ['عدد الأقساط', String(R.n)],
         ['إجمالي الأقساط', money(R.totalInstalments) + ' ج.م'],
@@ -1733,6 +1756,7 @@ function settingsHTML() {
 
 function openSettings() {
     openSheet('الإعدادات والنسخة', settingsHTML());
+    sheetReopen(() => openSettings());
     const inp = $('#importFile');
     if (inp) inp.addEventListener('change', onImportFile);
 }
@@ -1760,10 +1784,13 @@ function csvCell(v) {
 }
 
 function exportCsv() {
-    const head = ['الاسم', 'الموبايل', 'الميزانية من', 'الميزانية إلى', 'المناطق', 'النوع', 'الغرض', 'طريقة الدفع', 'المرحلة', 'تاريخ المتابعة', 'سنة الاستلام', 'ملاحظات'];
+    const en = I18N.isEn();
+    const head = en
+        ? ['Name', 'Mobile', 'Budget from', 'Budget to', 'Areas', 'Type', 'Purpose', 'Payment method', 'Stage', 'Follow-up date', 'Delivery year', 'Notes']
+        : ['الاسم', 'الموبايل', 'الميزانية من', 'الميزانية إلى', 'المناطق', 'النوع', 'الغرض', 'طريقة الدفع', 'المرحلة', 'تاريخ المتابعة', 'سنة الاستلام', 'ملاحظات'];
     const rows = S.data.clients.map((c) => [
         c.name, c.phone, c.budgetFrom, c.budgetTo, (c.areas || []).join(' / '),
-        (c.types || []).map(typeLabel).join(' / '), c.purpose, c.payMethod, stageLabel(c.stage),
+        (c.types || []).map((t) => I18N.tr(typeLabel(t))).join(' / '), I18N.tr(c.purpose), I18N.tr(c.payMethod), I18N.tr(stageLabel(c.stage)),
         c.nextFollowUp, c.deliveryBy, c.notes
     ]);
     const csv = '\uFEFF' + [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n');
@@ -1786,6 +1813,7 @@ async function openRestore() {
         <span class="li-main"><span class="li-top"><span class="li-name">${esc(fmtDateTime(b.at))}</span></span>
         <span class="li-sub">${pl(b.counts.clients, 'عميل واحد', 'عميلين', 'عملاء', 'عميل', 'عملاء')} · ${pl(b.counts.units, 'وحدة واحدة', 'وحدتين', 'وحدات', 'وحدة', 'وحدات')} · ${pl(b.counts.activities, 'نشاط واحد', 'نشاطين', 'أنشطة', 'نشاط', 'نشاط')}</span></span>
         <span class="li-side">‹</span></button>`).join('')}</div>` : `<div class="empty" style="margin:0">مفيش نسخ احتياطية لسه.</div>`);
+    sheetReopen(() => openRestore());
 }
 
 async function restoreBackup(id) {
@@ -1805,6 +1833,7 @@ function openClear() {
       <div class="toggle-row"><span class="t-label">أنا متأكد إن عايز أمسح</span>
         <button type="button" class="switch" id="clearOk" role="switch" aria-checked="false" aria-label="تأكيد المسح"></button></div>
       <button class="btn danger block" style="margin-top:10px" data-act="doClear" id="clearBtn" disabled>امسح دلوقتي</button>`);
+    sheetReopen(() => openClear());
     const sw = $('#clearOk');
     sw.addEventListener('click', () => {
         const on = sw.getAttribute('aria-checked') !== 'true';
@@ -1930,6 +1959,7 @@ function openArchive(clientId) {
         <button class="btn primary" data-act="doArchive" data-id="${c.id}">أرشفه</button>
         <button class="btn ghost" data-act="closeSheet">إلغاء</button>
       </div>`);
+    sheetReopen(() => openArchive(clientId));
 }
 
 async function doArchive(clientId) {
@@ -2014,6 +2044,7 @@ function openDuplicateSheet(existing, draft) {
       <button class="btn primary block" style="margin-top:10px" data-act="mergeInto" data-id="${existing.id}">رجّعه على نفس الكارت</button>
       <button class="btn ghost block" style="margin-top:8px" data-act="openClient" data-id="${existing.id}">افتح الكارت</button>
       <button class="btn ghost block" style="margin-top:8px" data-act="forceNewClient">لأ، ده عميل جديد</button>`);
+    sheetReopen(() => openDuplicateSheet(existing, draft));
     S.ui.dupDraft = draft;
 }
 
@@ -2136,6 +2167,7 @@ function openConflict(res) {
         <button class="btn primary" data-act="syncTakeLocal">نسخة الجهاز تكسب</button>
         <button class="btn ghost" data-act="syncTakeRemote">نسخة الدرايف تكسب</button>
       </div>`);
+    sheetReopen(() => openConflict(res));
 }
 
 async function syncTakeLocal() {
@@ -2394,6 +2426,7 @@ function openUnitPicker() {
         <span class="li-main"><span class="li-top"><span class="li-name">${esc(u.project)}</span>${statusChip(u.status)}</span>
         <span class="li-sub">${esc(u.area)} · ${esc(typeLabel(u.type))} · ${priceLine(u)}</span></span>
         <span class="li-side">‹</span></button>`).join('')}</div>` : `<div class="empty" style="margin:0">مفيش وحدات لسه.</div>`);
+    sheetReopen(() => openUnitPicker());
 }
 
 function calcFromClient(id) {
@@ -2431,6 +2464,7 @@ function openAllActivity() {
       </div>
       ${acts.length ? `<div class="list">${acts.map(activityRowHTML).join('')}</div>`
         : `<div class="empty" style="margin:0">${S.data.activities.length ? 'مفيش نشاط بالفلتر ده.' : 'مفيش نشاط مسجل لسه.'}</div>`}`);
+    sheetReopen(() => openAllActivity());
 }
 
 function waClient(id) {
@@ -2457,6 +2491,7 @@ function msgClient(id) {
         <button class="btn ghost" data-act="copyMsg">انسخ</button>
         <button class="btn primary" data-act="sendMsg" data-id="${c.id}">ابعتها واتساب</button>
       </div>`);
+    sheetReopen(() => msgClient(id));
 }
 
 async function copyMsg() {
@@ -2487,6 +2522,7 @@ function confirmDeleteClient(id) {
       <p class="hint-line">هتمسح «${esc(c.name)}» وكل نشاطه. مش هينفع ترجع إلا من نسخة احتياطية.</p>
       <button class="btn danger block" style="margin-top:10px" data-act="reallyDeleteClient" data-id="${id}">امسح</button>
       <button class="btn ghost block" style="margin-top:8px" data-act="closeSheet">إلغاء</button>`);
+    sheetReopen(() => confirmDeleteClient(id));
 }
 
 function confirmDeleteUnit(id) {
@@ -2496,6 +2532,7 @@ function confirmDeleteUnit(id) {
       <p class="hint-line">هتمسح «${esc(u.project)}» من الوحدات.</p>
       <button class="btn danger block" style="margin-top:10px" data-act="reallyDeleteUnit" data-id="${id}">امسح</button>
       <button class="btn ghost block" style="margin-top:8px" data-act="closeSheet">إلغاء</button>`);
+    sheetReopen(() => confirmDeleteUnit(id));
 }
 
 async function reallyDeleteClient(id) {
@@ -2535,10 +2572,66 @@ async function syncConnect() {
 }
 
 /* ---------- language ---------- */
+/* بناخد اللي المستخدم كتبه في الشيت قبل ما نعيد رسمه، عشان تبديل اللغة
+   ما يضيّعش أي بيانات مكتوبة في الفورم */
+function sheetFormState() {
+    const host = $('#sheet-host');
+    if (!host) return null;
+    const st = { fields: {}, picks: {}, segs: {}, switches: {} };
+    $$('[id]', host).forEach((el) => {
+        if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') {
+            st.fields[el.id] = el.type === 'checkbox' ? el.checked : el.value;
+        }
+    });
+    $$('[data-pick]', host).forEach((el) => { st.picks[el.dataset.pick + '\u0001' + el.dataset.v] = el.getAttribute('aria-pressed') === 'true'; });
+    $$('[data-seg]', host).forEach((el) => { st.segs[el.dataset.seg + '\u0001' + el.dataset.v] = el.getAttribute('aria-pressed') === 'true'; });
+    $$('[role="switch"]', host).forEach((el) => { if (el.id) st.switches[el.id] = el.getAttribute('aria-checked') === 'true'; });
+    return st;
+}
+
+function applySheetFormState(st) {
+    const host = $('#sheet-host');
+    if (!host || !st) return;
+    Object.keys(st.fields).forEach((id) => {
+        const el = $('#' + id);
+        if (!el) return;
+        if (el.type === 'checkbox') el.checked = !!st.fields[id];
+        else el.value = st.fields[id];
+    });
+    Object.keys(st.picks).forEach((k) => {
+        const p = k.split('\u0001');
+        const el = $$('[data-pick="' + p[0] + '"]', host).find((x) => x.dataset.v === p[1]);
+        if (el) {
+            el.setAttribute('aria-pressed', String(st.picks[k]));
+            el.className = 'chip btn ' + (st.picks[k] ? 'ok' : 'neutral');
+        }
+    });
+    Object.keys(st.segs).forEach((k) => {
+        const p = k.split('\u0001');
+        const el = $$('[data-seg="' + p[0] + '"]', host).find((x) => x.dataset.v === p[1]);
+        if (el) el.setAttribute('aria-pressed', String(st.segs[k]));
+    });
+    Object.keys(st.switches).forEach((id) => {
+        const el = $('#' + id);
+        if (el) el.setAttribute('aria-checked', String(st.switches[id]));
+    });
+}
+
+/* التبديل بيعيد رسم الصفحة كلها والشيت اللي مفتوح معاها، فاللغة والاتجاه
+   بيفضلوا متطابقين — والبيانات المكتوبة في الفورم بتفضل زي ما هي */
 function toggleLang() {
+    const sheet = OPEN_SHEET;
+    const state = sheet ? sheetFormState() : null;
     I18N.setLang(I18N.isEn() ? 'ar' : 'en');
-    if (OPEN_SHEET) openSheet(OPEN_SHEET.title, OPEN_SHEET.body);
-    else render();
+    I18N.restoreArabic(document.body);
+    render();
+    if (sheet) {
+        if (typeof sheet.reopen === 'function') sheet.reopen();
+        else openSheet(sheet.title, sheet.body);
+        applySheetFormState(state);
+        const inp = $('#importFile');
+        if (inp) inp.addEventListener('change', onImportFile);
+    }
     I18N.apply(document.body);
 }
 
@@ -2691,6 +2784,7 @@ function openOffer(clientId) {
           <span class="li-side">‹</span></button>`).join('')}</div>`
         : `<div class="empty" style="margin:0">مفيش وحدات مسجلة. استخدم الحاسبة أو ضيف وحدة.</div>`}
       <p class="note">أي رقم في الرسالة جاي من الوحدة أو الحاسبة. لو السعر ناقص، الرسالة بتقول «السعر عند التواصل».</p>`);
+    sheetReopen(() => openOffer(clientId));
 }
 
 function offerPickUnit(clientId, unitId) {
@@ -2707,6 +2801,7 @@ function offerFromCalc() {
         <span class="li-main"><span class="li-top"><span class="li-name">${esc(c.name)}</span></span>
         <span class="li-sub">${esc(c.phone || 'من غير رقم')}</span></span>
         <span class="li-side">‹</span></button>`).join('')}</div>`);
+    sheetReopen(() => offerFromCalc());
 }
 
 function offerPickClient(clientId) {
@@ -2718,7 +2813,7 @@ function openOfferCompose(clientId, p) {
     if (!c) return;
     S.ui.offer = { clientId, payload: p, text: offerText(c, p) };
     openSheet(`عرض لـ ${c.name}`, `
-      <p class="hint-line">${p.source === 'calc' ? 'الأرقام من الحاسبة.' : `الأرقام من وحدة «${esc(p.unitName)}».`} عدّل النص لو حابب، وبعدين افتح واتساب.</p>
+      <p class="hint-line">${p.source === 'calc' ? '<span>الأرقام من الحاسبة.</span>' : `<span>الأرقام من وحدة</span> <span data-no-i18n>«${esc(p.unitName)}».</span>`} <span>عدّل النص لو حابب، وبعدين افتح واتساب.</span></p>
       <textarea class="txt" id="offerBox" style="min-height:230px">${esc(S.ui.offer.text)}</textarea>
       <p class="err-line" id="offerErr" hidden></p>
       <div class="actions" style="margin:10px 0 0">
@@ -2726,6 +2821,7 @@ function openOfferCompose(clientId, p) {
         <button class="btn gold" data-act="offerSent" data-id="${clientId}">اتبعت</button>
       </div>
       <button class="btn ghost block" style="margin-top:8px" data-act="offerClient" data-id="${clientId}">اختار وحدة تانية</button>`);
+    sheetReopen(() => openOfferCompose(clientId, p));
 }
 
 function offerOpen(clientId) {

@@ -241,7 +241,20 @@ const asNum = (v) => {
     const n = Number(String(v === null || v === undefined ? '' : v).replace(/[^0-9.\-]/g, ''));
     return Number.isFinite(n) ? n : '';
 };
-const asList = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
+/* خانة المفروض تكون قائمة ووصلت نص (مثلاً المناطق): بنحوّلها قائمة فعلًا
+   بدل ما نفضّيها — «صلّح البيانات» بترجّع الخانة لشكلها من غير ما تمسح حاجة */
+const asList = (v) => {
+    if (Array.isArray(v)) {
+        return v.filter((x) => typeof x === 'string' || typeof x === 'number')
+            .map((x) => String(x).trim())
+            .filter(Boolean);
+    }
+    if (typeof v === 'string') {
+        return v.split(/[،,;|/\n]+|\s+·\s+/).map((x) => x.trim()).filter(Boolean);
+    }
+    if (typeof v === 'number' && Number.isFinite(v)) return [String(v)];
+    return [];
+};
 const asDate = (v) => (typeof v === 'string' && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(v) ? v : '');
 const asTs = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : (Number(v) || Date.now()));
 

@@ -49,31 +49,64 @@ export function norm(s) {
         .toLowerCase();
 }
 
-/* ---------- smart search ---------- */
+/* ---------- smart search (عربي وإنجليزي) ---------- */
 const TYPE_WORDS = [
-    ['apartment', ['شقه', 'شقق', 'سكني', 'سكنيه', 'ابارتمنت', 'apartment']],
-    ['chalet', ['شاليه', 'شاليهات', 'شاليهه', 'chalet']],
-    ['villa', ['فيلا', 'فيلات', 'تاون هاوس', 'تاونهاوس', 'villa']],
-    ['office', ['مكتب', 'مكاتب', 'اداري', 'اداريه', 'اوفيس', 'office']],
-    ['shop', ['محل', 'محلات', 'تجاري', 'تجاريه', 'شوب', 'shop']],
-    ['studio', ['استوديو', 'ستوديو', 'studio']]
+    ['apartment', ['شقه', 'شقق', 'سكني', 'سكنيه', 'ابارتمنت', 'apartment', 'apartments', 'flat', 'flats', 'residential']],
+    ['chalet', ['شاليه', 'شاليهات', 'شاليهه', 'chalet', 'chalets']],
+    ['villa', ['فيلا', 'فيلات', 'تاون هاوس', 'تاونهاوس', 'villa', 'villas', 'townhouse', 'town house']],
+    ['office', ['مكتب', 'مكاتب', 'اداري', 'اداريه', 'اوفيس', 'office', 'offices']],
+    ['shop', ['محل', 'محلات', 'تجاري', 'تجاريه', 'شوب', 'shop', 'shops', 'retail', 'commercial']],
+    ['studio', ['استوديو', 'ستوديو', 'studio', 'studios']]
 ];
 
 const AREA_WORDS = [
-    ['التجمع الخامس', ['التجمع', 'تجمع', 'التجمع الخامس', 'القاهره الجديده', 'نيو كايرو']],
-    ['العاصمة الإدارية', ['العاصمه', 'العاصمه الاداريه', 'الاداريه', 'العاصمه الجديده']],
-    ['المستقبل سيتي', ['المستقبل', 'مستقبل سيتي', 'مستقبل']],
-    ['الشروق', ['الشروق', 'شروق']],
-    ['مدينتي', ['مدينتي']],
-    ['الشيخ زايد', ['زايد', 'الشيخ زايد']],
-    ['6 أكتوبر', ['اكتوبر', '6 اكتوبر']],
-    ['العين السخنة', ['السخنه', 'العين السخنه']],
-    ['الساحل الشمالي', ['الساحل', 'الساحل الشمالي']],
-    ['المعادي', ['المعادي']],
-    ['مصر الجديدة', ['مصر الجديده']]
+    ['التجمع الخامس', ['التجمع الخامس', 'التجمع', 'تجمع', 'القاهره الجديده', 'نيو كايرو', 'fifth settlement', '5th settlement', 'new cairo', 'tagamoa', 'tagamoa el khames', 'fifth district', 'fifth']],
+    ['العاصمة الإدارية', ['العاصمه الاداريه', 'العاصمه الجديده', 'العاصمه', 'الاداريه', 'new capital', 'new administrative capital', 'administrative capital', 'admin capital', 'capital city', 'capital', 'acud']],
+    ['المستقبل سيتي', ['مستقبل سيتي', 'المستقبل', 'مستقبل', 'mostakbal city', 'mostakbal', 'future city']],
+    ['الشروق', ['الشروق', 'شروق', 'shorouk', 'shorooq']],
+    ['مدينتي', ['مدينتي', 'madinaty']],
+    ['الشيخ زايد', ['الشيخ زايد', 'زايد', 'sheikh zayed', 'zayed']],
+    ['6 أكتوبر', ['6 اكتوبر', 'اكتوبر', '6th of october', '6 october', 'october city', 'october']],
+    ['العين السخنة', ['العين السخنه', 'السخنه', 'ain sokhna', 'ain el sokhna', 'sokhna']],
+    ['الساحل الشمالي', ['الساحل الشمالي', 'الساحل', 'north coast', 'northcoast', 'sahel']],
+    ['المعادي', ['المعادي', 'maadi']],
+    ['مصر الجديدة', ['مصر الجديده', 'heliopolis']]
 ];
 
-const MULT = { 'مليون': 1e6, 'مليونين': 2e6, 'الف': 1e3, 'الاف': 1e3, 'k': 1e3, 'm': 1e6 };
+/* التجمع والقاهرة الجديدة سوق واحد في الكلام اليومي: البحث بكلمة منهم بيجيب الاتنين */
+const AREA_ALSO = { 'التجمع الخامس': ['القاهرة الجديدة'] };
+
+const STATUS_WORDS = [
+    ['متاح', ['متاح', 'متاحه', 'available', 'vacant']],
+    ['محجوز', ['محجوز', 'محجوزه', 'reserved', 'booked']],
+    ['مباع', ['مباع', 'مبيع', 'اتباع', 'sold', 'sold out']]
+];
+
+const MULT = {
+    'مليون': 1e6, 'مليونين': 2e6, 'm': 1e6, 'million': 1e6, 'millions': 1e6,
+    'الف': 1e3, 'الاف': 1e3, 'k': 1e3, 'thousand': 1e3
+};
+
+const MAX_WORDS = ['under', 'below', 'less than', 'up to', 'upto', 'max', 'maximum', 'at most', 'no more than', 'within',
+    'تحت', 'اقل', 'لحد', 'حتي', 'حد اقصي', 'مش اكتر من', 'لا يزيد عن'];
+const MIN_WORDS = ['over', 'above', 'more than', 'at least', 'starting from', 'from', 'فوق', 'اكتر', 'اكثر', 'اكبر', 'ابدا من', 'يبدا من'];
+
+/* كلمات مش بتتحسب في البحث: بتتشال من «اللي ما اتفهمش» */
+const STOP = new Set([
+    'في', 'فى', 'من', 'الى', 'ل', 'لـ', 'و', 'او', 'علي', 'على', 'مع', 'ب', 'ال', 'هو', 'هي',
+    'عايز', 'عاوز', 'محتاج', 'مطلوب', 'وحده', 'وحدات', 'سعر', 'بسعر', 'جنيه', 'ج', 'م',
+    'سنه', 'عام', 'مستلم', 'تسليم', 'استلام', 'باستلام', 'مليون', 'مليونين', 'الف', 'الاف',
+    'اقل', 'اكتر', 'اكثر', 'اكبر', 'تحت', 'فوق', 'لحد', 'حتي', 'مش', 'لا', 'يزيد', 'عن', 'حد', 'اقصي',
+    'the', 'a', 'an', 'in', 'at', 'of', 'for', 'with', 'and', 'or', 'to', 'unit', 'units', 'price', 'priced',
+    'budget', 'around', 'about', 'egp', 'pound', 'pounds', 'delivered', 'delivery', 'handover', 'ready',
+    'year', 'years', 'client', 'wants', 'want', 'looking', 'need', 'needs', 'is', 'are', 'on', 'by',
+    'under', 'below', 'less', 'than', 'up', 'over', 'above', 'more', 'most', 'least', 'between',
+    'from', 'starting', 'max', 'maximum', 'min', 'minimum', 'not', 'no', 'has', 'have', 'his', 'her',
+    'their', 'that', 'this', 'it', 'till', 'until', 'and', 'or', 's', 't'
+]);
+
+const isLatin = (w) => /^[a-z0-9]/.test(w);
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 function toMoney(digits, unitWord) {
     const n = parseFloat(String(digits).replace(/,/g, '.'));
@@ -84,65 +117,99 @@ function toMoney(digits, unitWord) {
 
 export function parseQuery(raw) {
     const q = String(raw || '').trim();
-    const t = norm(q);
-    const f = { q, type: null, area: null, priceMin: null, priceMax: null, delivery: null, status: null, chips: [] };
-    if (!t) return finish(f);
+    let rest = norm(q);
+    const f = {
+        q, type: null, area: null, areaIn: null, priceMin: null, priceMax: null,
+        delivery: null, status: null, chips: [], unknown: []
+    };
+    if (!rest) return finish(f);
+
+    const cut = (start, len) => { rest = rest.slice(0, start) + ' ' + rest.slice(start + len); };
+
+    /* بياخد أول مطابقة لـ re من الجملة ويشيلها، عشان اللي فاضل يبقى هو اللي ما اتفهمش */
+    const take = (re) => {
+        const m = re.exec(rest);
+        if (!m) return null;
+        cut(m.index, m[0].length);
+        return m;
+    };
+    const takeWord = (w) => {
+        if (!w) return false;
+        if (isLatin(w)) {
+            const re = new RegExp('(^|[^\\p{L}\\p{N}])' + escapeRe(w) + '(?=$|[^\\p{L}\\p{N}])', 'iu');
+            return !!take(re);
+        }
+        /* العربي: الحد الأخير بس هو اللي بيتحقق، عشان «بالتجمع» و«للشقق» يشتغلوا،
+           لكن «محل» جوه «محلات» ما يتحسبش مطابقة */
+        const re = new RegExp(escapeRe(w) + '(?![\\p{L}])', 'u');
+        return !!take(re);
+    };
+    /* بيمسح كل كلمات التصنيف اللي اتطابق (محلات + تجاري)، ويرجّع أول واحدة */
+    const takeCategory = (words) => {
+        let hit = null;
+        for (const w of words) {
+            if (takeWord(w) && !hit) hit = w;
+        }
+        return hit;
+    };
 
     for (const [id, words] of TYPE_WORDS) {
-        if (words.some((w) => t.includes(w))) { f.type = id; break; }
+        if (takeCategory(words)) { f.type = id; break; }
     }
     for (const [area, words] of AREA_WORDS) {
-        if (words.some((w) => t.includes(w))) { f.area = area; break; }
+        if (takeCategory(words)) { f.area = area; break; }
     }
-    for (const s of ['متاح', 'محجوز', 'مباع']) {
-        const words = s === 'مباع' ? ['مباع', 'مبيع', 'اتباع'] : [s];
-        if (words.some((w) => t.includes(w))) { f.status = s; break; }
-    }
-    const dy = /(?:مستلم|تسليم|استلام|باستلام|سنه|عام|سنة)\s*(\d{4})/.exec(t) || /(\d{4})/.exec(t);
-    if (dy) {
-        const y = Number(dy[1]);
-        if (y >= 2024 && y <= 2035) f.delivery = y;
+    for (const [st, words] of STATUS_WORDS) {
+        if (takeCategory(words)) { f.status = st; break; }
     }
 
-    let priceText = t;
-    if (f.delivery) priceText = priceText.replace(String(f.delivery), ' ');
-    priceText = priceText.replace(/(?:مستلم|تسليم|استلام|باستلام|سنه|عام|سنة)/g, ' ');
+    /* سنة الاستلام */
+    let dm = take(/(?:مستلم|تسليم|استلام|باستلام|سنه|عام|سنة|delivered|delivery|handover|ready)\s*(?:في|in|by|on)?\s*(\d{4})(?![\d.,])/);
+    if (!dm) dm = take(/(\d{4})(?![\d.,])/);
+    if (dm) {
+        const y = Number(dm[1]);
+        if (y >= 2024 && y <= 2040) f.delivery = y;
+    }
 
-    const NUM = '(\\d[\\d.,]*)\\s*(مليونين|مليون|الاف|الف|k|m)?';
-    const rangeRe = new RegExp('من\\s+' + NUM + '\\s*(?:ل|الي|و)\\s*' + NUM);
-    const maxRe = new RegExp('(?:تحت|اقل|لحد|حتي|حد اقصي|مش اكتر من|لا يزيد عن)\\s*' + NUM);
-    const minRe = new RegExp('(?:فوق|اكتر|اكثر|اكبر|ابدا من|يبدا من)\\s+' + NUM);
-
-    const mr = rangeRe.exec(priceText);
+    /* السعر */
+    const NUM = '(\\d[\\d.,]*)\\s*(million|millions|m|k|thousand|مليون|مليونين|الف|الاف)?';
+    const rangeRe = new RegExp('(?:(?:between|from|من)\\s+)?' + NUM + '\\s*(?:to|and|till|until|ل|الي|و|-|–)\\s*' + NUM);
+    const mr = take(rangeRe);
     if (mr) {
-        const unitA = mr[2] || mr[4];
-        const unitB = mr[4] || mr[2];
-        const a = toMoney(mr[1], unitA);
-        const b = toMoney(mr[3], unitB);
+        const a = toMoney(mr[1], mr[2]);
+        const b = toMoney(mr[3], mr[4]);
         if (a != null && b != null) {
             f.priceMin = Math.min(a, b);
             f.priceMax = Math.max(a, b);
         }
     }
     if (f.priceMin == null && f.priceMax == null) {
-        const xr = maxRe.exec(priceText);
+        const maxRe = new RegExp('(?:' + MAX_WORDS.join('|') + ')\\s*' + NUM);
+        const minRe = new RegExp('(?:' + MIN_WORDS.join('|') + ')\\s*' + NUM);
+        const xr = take(maxRe);
         if (xr) {
             const v = toMoney(xr[1], xr[2]);
             if (v != null) f.priceMax = v;
         }
-        const nr = minRe.exec(priceText);
+        const nr = take(minRe);
         if (nr) {
             const v = toMoney(nr[1], nr[2]);
             if (v != null) f.priceMin = v;
         }
         if (f.priceMax == null && f.priceMin == null) {
-            const bare = /(\d[\d.,]*)\s*(مليونين|مليون|الاف|الف|k|m)/.exec(priceText);
+            const bare = take(/(\d[\d.,]*)\s*(million|millions|m|k|thousand|مليون|مليونين|الف|الاف)/);
             if (bare) {
                 const v = toMoney(bare[1], bare[2]);
                 if (v != null) f.priceMax = v;
             }
         }
     }
+
+    /* اللي فاضل: كلمات ما اتفهمتش — بتظهر للمستخدم بدل ما تختفي في صمت */
+    const left = rest.split(/[^\p{L}\p{N}]+/u)
+        .filter((w) => w && w.length > 1 && !/^\d+$/.test(w) && !STOP.has(w));
+    f.unknown = Array.from(new Set(left)).slice(0, 6);
+
     return finish(f);
 }
 
@@ -153,15 +220,21 @@ const fmtM = (n) => {
     return `${s} مليون`;
 };
 
+export function chipsFor(f) {
+    const chips = [];
+    if (f.type) chips.push({ k: 'type', label: typeLabel(f.type) });
+    if (f.area) chips.push({ k: 'area', label: f.area });
+    if (f.priceMin != null && f.priceMax != null) chips.push({ k: 'price', label: `من ${fmtM(f.priceMin)} لـ ${fmtM(f.priceMax)}` });
+    else if (f.priceMax != null) chips.push({ k: 'price', label: `لحد ${fmtM(f.priceMax)}` });
+    else if (f.priceMin != null) chips.push({ k: 'price', label: `فوق ${fmtM(f.priceMin)}` });
+    if (f.delivery) chips.push({ k: 'delivery', label: `مستلم ${f.delivery}` });
+    if (f.status) chips.push({ k: 'status', label: f.status });
+    return chips;
+}
+
 function finish(f) {
-    f.chips = [];
-    if (f.type) f.chips.push({ k: 'type', label: typeLabel(f.type) });
-    if (f.area) f.chips.push({ k: 'area', label: f.area });
-    if (f.priceMin != null && f.priceMax != null) f.chips.push({ k: 'price', label: `من ${fmtM(f.priceMin)} لـ ${fmtM(f.priceMax)}` });
-    else if (f.priceMax != null) f.chips.push({ k: 'price', label: `لحد ${fmtM(f.priceMax)}` });
-    else if (f.priceMin != null) f.chips.push({ k: 'price', label: `فوق ${fmtM(f.priceMin)}` });
-    if (f.delivery) f.chips.push({ k: 'delivery', label: `مستلم ${f.delivery}` });
-    if (f.status) f.chips.push({ k: 'status', label: f.status });
+    f.areaIn = f.area ? [f.area].concat(AREA_ALSO[f.area] || []) : null;
+    f.chips = chipsFor(f);
     f.understood = f.chips.length > 0;
     return f;
 }
@@ -169,7 +242,10 @@ function finish(f) {
 export function filterUnits(units, f) {
     return units.filter((u) => {
         if (f.type && u.type !== f.type) return false;
-        if (f.area && u.area !== f.area) return false;
+        if (f.area) {
+            const want = f.areaIn && f.areaIn.length ? f.areaIn : [f.area];
+            if (want.indexOf(u.area) === -1) return false;
+        }
         const price = Number(u.price);
         const hasPrice = Number.isFinite(price) && price > 0;
         const year = Number(u.deliveryYear);

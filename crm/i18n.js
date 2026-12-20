@@ -381,7 +381,7 @@ const EN = {
     'المساحة': 'Area size',
     'الحالة': 'Status',
     'المقدم': 'Down payment',
-    'الأوفر برايس': 'Overprice',
+    'الأوفر برايس': 'Overprice (premium)',
     'سنوات التقسيط': 'Instalment years',
     'سنة التسليم': 'Delivery year',
     'سنة الاستلام': 'Delivery year',
@@ -391,6 +391,7 @@ const EN = {
     'غير مسجل': 'Not set',
     'السعر عند التواصل': 'Price on request',
     'سعر غير مسجل': 'Price not set',
+    'السعر غير مسجل': 'Price not set',
     'أضف الوحدة': 'Add unit',
     'اسم المشروع مطلوب.': 'Project name is required.',
     'السعر لازم يكون رقم أكبر من صفر، أو سيبه فاضي.': 'Price must be a number above zero, or leave it empty.',
@@ -713,7 +714,7 @@ const EN = {
     'وحدة من غير اسم': 'a unit with no name',
     'تاريخ المتابعة لازم يكون YYYY-MM-DD': 'the follow-up date must be YYYY-MM-DD',
     'تاريخ الرجوع لازم يكون YYYY-MM-DD': 'the return date must be YYYY-MM-DD',
-    'اهتمام قديم': 'old interest',
+    'اهتمام قديم': 'Old interest',
     'مش كائن': 'is not an object'
 };
 
@@ -733,6 +734,7 @@ const RULES = [
 
     /* ملايين في البحث */
     [/^من ([\d,.]+) لـ ([\d,.]+)$/, (m) => `From ${m[1]} to ${m[2]}`],
+    [/^من ([\d,.]+)$/, (m) => `From ${m[1]}`],
     [/^لحد ([\d,.]+)$/, (m) => `Up to ${m[1]}`],
     [/^لحد ([\d,.]+) مليون$/, (m) => `Up to ${m[1]}M`],
     [/^من ([\d,.]+) لـ ([\d,.]+) مليون$/, (m) => `From ${m[1]}M to ${m[2]}M`],
@@ -811,6 +813,24 @@ const RULES = [
     [/^هتمسح «(.+)» من الوحدات\.$/, (m) => `“${m[1]}” will be deleted from the units.`],
     [/^مفيش قائمة «(.+)» في الملف$/, (m) => `No “${tr(m[1])}” list in the file`]
 ];
+
+/* زيادات: نصوص كانت بتتجمّع في الكود فكانت بتفضل عربي في وضع الإنجليزي */
+Object.assign(EN, {
+    'آخر عرض اتبعت': 'Last offer sent',
+    'تاريخ العرض': 'Offer date',
+    'تفاصيل تقنية': 'Technical details',
+    'امسح': 'Delete',
+    'امسح البحث': 'Clear',
+    'الأرقام من وحدة': 'Figures from the unit',
+    'عدّل النص لو حابب، وبعدين افتح واتساب.': 'Edit the text if you like, then open WhatsApp.',
+    'كود الاسترجاع اللي عندك بيفضل شغال.': 'Your recovery code keeps working.',
+    'اكتب الكلمة بالإنجليزي': 'Type the word in English',
+    'الكلمات دي ما اتفهمتش': 'These words were not understood',
+    'مش محسوبة في البحث — شيلها أو اكتبها بطريقة تانية.': 'they are not counted in the search — remove them or write them differently.',
+    'مفيش كلمة زيادة': 'Nothing left over',
+    'من غير اسم': 'no name',
+    'سعر عند التواصل': 'Price on request'
+});
 
 /* زيادات على القاموس (أجزاء بتتستخدم جوه التركيبات) */
 Object.assign(EN, {
