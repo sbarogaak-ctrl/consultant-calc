@@ -206,7 +206,7 @@ export function scoreUnitForClient(client, unit) {
         score -= Math.min(30, Math.round(over * 100));
         reasons.push({ k: 'budget', t: `فوق الميزانية ${Math.round(over * 100)}%` });
     }
-    if (from > 0 && price < from * 0.7) {
+    if (price > 0 && from > 0 && price < from * 0.7) {
         score -= 12;
         reasons.push({ k: 'budget', t: 'أرخص من طلبه' });
     }
