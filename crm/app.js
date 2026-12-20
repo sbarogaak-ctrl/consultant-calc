@@ -145,13 +145,25 @@ function tabbarHTML() {
       </button>`).join('')}</div></nav>`;
 }
 
-/* ---------- code lock ---------- */
+/* ---------- code lock + recovery ---------- */
 const hex = (buf) => Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
-function randomSalt() {
-    const a = new Uint8Array(16);
-    (window.crypto || {}).getRandomValues ? window.crypto.getRandomValues(a) : a.forEach((_, i) => { a[i] = Math.floor(Math.random() * 256); });
-    return hex(a.buffer);
+function randomBytes(n) {
+    const a = new Uint8Array(n);
+    if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(a);
+    else for (let i = 0; i < n; i++) a[i] = Math.floor(Math.random() * 256);
+    return a;
 }
+function randomSalt() { return hex(randomBytes(16).buffer); }
+
+const REC_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function genRecoveryCode() {
+    const a = randomBytes(8);
+    let s = '';
+    for (let i = 0; i < 8; i++) s += REC_ALPHABET[a[i] % REC_ALPHABET.length];
+    return s.slice(0, 4) + '-' + s.slice(4);
+}
+const normRecovery = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
 async function hashCode(code, salt) {
     const text = `${salt}:${code}`;
     try {
@@ -165,30 +177,92 @@ async function hashCode(code, salt) {
     return 'fb:' + (h >>> 0).toString(16);
 }
 
+const b64 = (buf) => btoa(String.fromCharCode.apply(null, new Uint8Array(buf)));
+const unb64 = (str) => Uint8Array.from(atob(str), (c) => c.charCodeAt(0));
+
+async function bioAvailable() {
+    try {
+        if (typeof window.PublicKeyCredential === 'undefined') return false;
+        if (typeof PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable !== 'function') return false;
+        return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+    } catch (e) { return false; }
+}
+
+const RECOVERY_WARNING = 'حافظ على كود الاسترجاع. لو ضاع الكود وكود الاسترجاع ونسخة درايف مع بعض، ساعتها بس مش هيكون فيه طريقة غير المسح.';
+
 function lockHTML() {
-    const setup = S.lock.mode === 'setup';
+    const m = S.lock.mode;
     const wait = Math.max(0, Math.ceil((S.lock.until - Date.now()) / 1000));
-    return `<div class="lock-wrap">
+    const shell = (title, sub, body) => `<div class="lock-wrap">
       <img class="lock-logo" src="./icons/icon-192.png" alt="المستشار" width="72" height="72" />
       <h1 class="lock-title">المستشار CRM</h1>
-      <p class="lock-sub">${setup ? 'أول مرة تفتح التطبيق — حدد كود تدخله كل مرة.' : 'ادخل الكود عشان تفتح.'}</p>
-      <div class="lock-card">
-        <div class="field">
-          <div class="field-top"><span class="field-label">${setup ? 'الكود الجديد' : 'الكود'}</span><span class="field-label">${setup ? '٤ لـ ٦ أرقام' : ''}</span></div>
-          <span class="input-wrap"><input class="num" id="lockCode" type="password" inputmode="numeric" maxlength="6" placeholder="••••" autocomplete="off"></span>
-        </div>
-        ${setup ? `<div class="field">
-          <div class="field-top"><span class="field-label">تأكيد الكود</span></div>
-          <span class="input-wrap"><input class="num" id="lockCode2" type="password" inputmode="numeric" maxlength="6" placeholder="••••" autocomplete="off"></span>
-        </div>` : ''}
-        <p class="err-line" id="lockErr" ${S.lock.err ? '' : 'hidden'}>${esc(S.lock.err || '')}</p>
-        <button class="btn primary block" data-act="${setup ? 'saveCode' : 'unlock'}" ${wait > 0 ? 'disabled' : ''}>${wait > 0 ? `استنى ${wait} ثانية` : (setup ? 'احفظ الكود وابدأ' : 'افتح')}</button>
-        ${setup
-            ? `<div class="warn-box"><strong>مهم قبل ما تحفظ:</strong> الكود مش بيتحفظ عند حد غيرك، ومفيش استرجاع لو نسيته. لو ضاع، الطريقة الوحيدة إنك تمسح بيانات الموقع وتبدأ من الأول — وبيانات العملاء والوحدات تتمسح معاها. سجّله في مكان آمن.
-            <br>وده قفل شاشة على الجهاز، مش تشفير للبيانات.</div>`
-            : `<p class="note">نسيت الكود؟ مفيش استرجاع. لو ضاع، امسح بيانات الموقع وابدأ من الأول (والبيانات تتمسح معاها).</p>`}
-      </div>
+      <p class="lock-sub">${sub}</p>
+      <div class="lock-card">${body}</div>
     </div>`;
+
+    if (m === 'setup') {
+        return shell('', 'أول مرة تفتح التطبيق — حدد كود تدخله كل مرة.', `
+          <div class="field"><div class="field-top"><span class="field-label">الكود الجديد</span><span class="field-label">٤ لـ ٦ أرقام</span></div>
+            <span class="input-wrap"><input class="num" id="lockCode" type="password" inputmode="numeric" maxlength="6" placeholder="••••" autocomplete="off"></span></div>
+          <div class="field"><div class="field-top"><span class="field-label">تأكيد الكود</span></div>
+            <span class="input-wrap"><input class="num" id="lockCode2" type="password" inputmode="numeric" maxlength="6" placeholder="••••" autocomplete="off"></span></div>
+          <p class="err-line" id="lockErr" ${S.lock.err ? '' : 'hidden'}>${esc(S.lock.err || '')}</p>
+          <button class="btn primary block" data-act="saveCode">التالي — كود الاسترجاع</button>
+          <div class="warn-box">بعد الكود هتاخد كود استرجاع ٨ خانات. من غيره مفيش طريقة ترجع لو نسيت الكود، غير نسخة درايف. وهذا قفل شاشة على الجهاز، مش تشفير للبيانات.</div>`);
+    }
+
+    if (m === 'recovery') {
+        const code = (S.lock.pending && S.lock.pending.recCode) || '';
+        return shell('', 'كود الاسترجاع — بيتعرض مرة واحدة بس.', `
+          <div class="rec-code" id="recCodeBox">${esc(code)}</div>
+          <div class="actions" style="margin:10px 0 0">
+            <button class="btn gold" data-act="copyRecovery">انسخ الكود</button>
+            <button class="btn ghost" data-act="printRecovery">صوّره</button>
+          </div>
+          <div class="warn-box">${RECOVERY_WARNING}<br>اكتبه في مكان آمن أو صوّره دلوقتي.</div>
+          <button class="btn primary block" style="margin-top:10px" data-act="confirmRecovery">حفظته — كمّل</button>
+          <p class="note">مش هيتعرض تاني، وبيتحفظ مشفّر زي كود الدخول.</p>`);
+    }
+
+    if (m === 'forgot') {
+        const canGoogle = SYNC.configured() && !!S.lock.googleLinked;
+        return shell('', 'ارجع لحسابك — كود الاسترجاع الأول، وبعده جوجل.', `
+          <div class="field"><div class="field-top"><span class="field-label">كود الاسترجاع</span><span class="field-label">٨ خانات — بيشتغل أوفلاين</span></div>
+            <span class="input-wrap"><input class="num" id="recInput" type="text" inputmode="latin" maxlength="9" placeholder="XXXX-XXXX" autocomplete="off" style="direction:ltr;text-align:center;letter-spacing:2px"></span></div>
+          <p class="err-line" id="lockErr" ${S.lock.err ? '' : 'hidden'}>${esc(S.lock.err || '')}</p>
+          <button class="btn primary block" data-act="doRecover">تحقق وحدد كود جديد</button>
+          <div class="divider"></div>
+          <button class="btn ${canGoogle ? 'gold' : 'ghost'} block" data-act="recoverWithGoogle" ${canGoogle ? '' : 'disabled'}>ادخل بجوجل</button>
+          <p class="note">${canGoogle ? 'بيتأكد إنه نفس الحساب المربوط على الجهاز، وبعدها تحدد كود جديد وبياناتك ترجع.' : 'المسار ده محتاج الجهاز يكون مربوط بجوجل من الإعدادات الأول.'}</p>
+          <button class="btn ghost block" style="margin-top:8px" data-act="backToLock">رجوع</button>
+          <button class="linkish" style="margin:10px 0 0" data-act="wipeFromLock">مسح البيانات والبدء من جديد</button>`);
+    }
+
+    if (m === 'reset') {
+        return shell('', S.lock.fromDrive ? 'البيانات رجعت من درايف — حدد كود جديد.' : 'حدد كود جديد، والبيانات زي ما هي.', `
+          <div class="field"><div class="field-top"><span class="field-label">الكود الجديد</span><span class="field-label">٤ لـ ٦ أرقام</span></div>
+            <span class="input-wrap"><input class="num" id="lockCode" type="password" inputmode="numeric" maxlength="6" placeholder="••••" autocomplete="off"></span></div>
+          <div class="field"><div class="field-top"><span class="field-label">تأكيد الكود</span></div>
+            <span class="input-wrap"><input class="num" id="lockCode2" type="password" inputmode="numeric" maxlength="6" placeholder="••••" autocomplete="off"></span></div>
+          <p class="err-line" id="lockErr" ${S.lock.err ? '' : 'hidden'}>${esc(S.lock.err || '')}</p>
+          <button class="btn primary block" data-act="saveReset">احفظ الكود</button>`);
+    }
+
+    const bio = S.lock.bioOn && S.lock.bioAvailable;
+    const codeForm = `
+      <div class="field"><div class="field-top"><span class="field-label">الكود</span></div>
+        <span class="input-wrap"><input class="num" id="lockCode" type="password" inputmode="numeric" maxlength="6" placeholder="••••" autocomplete="off"></span></div>
+      <p class="err-line" id="lockErr" ${S.lock.err ? '' : 'hidden'}>${esc(S.lock.err || '')}</p>
+      <button class="btn primary block" data-act="unlock" ${wait > 0 ? 'disabled' : ''}>${wait > 0 ? `استنى ${wait} ثانية` : 'افتح'}</button>`;
+    const bioBlock = `
+      <button class="btn primary block" data-act="bioUnlock">افتح بالبصمة</button>
+      <button class="btn ghost block" style="margin-top:8px" data-act="showCode">استخدم الكود</button>`;
+    return shell('', bio && !S.lock.useCode ? 'افتح ببصمتك، أو استخدم الكود.' : 'ادخل الكود عشان تفتح.', `
+      ${bio && !S.lock.useCode ? bioBlock : codeForm}
+      ${bio && S.lock.useCode ? `<button class="btn gold block" style="margin-top:8px" data-act="bioUnlock">افتح بالبصمة</button>` : ''}
+      <button class="btn ghost block" style="margin-top:8px" data-act="openForgot">نسيت الكود</button>
+      ${SYNC.configured() ? `<button class="btn ghost block" style="margin-top:8px" data-act="restoreFromDrive">استرجع نسختي من درايف</button>` : ''}
+      <p class="note">${RECOVERY_WARNING}</p>`);
 }
 
 async function saveCode() {
@@ -198,21 +272,40 @@ async function saveCode() {
     if (!/^[0-9]{4,6}$/.test(c1)) { err.hidden = false; err.textContent = 'الكود لازم يكون ٤ لـ ٦ أرقام.'; return; }
     if (c1 !== c2) { err.hidden = false; err.textContent = 'الكودين مش زي بعض.'; return; }
     const salt = randomSalt();
-    const hash = await hashCode(c1, salt);
-    await DB.setMeta('lockSalt', salt);
-    await DB.setMeta('lockHash', hash);
-    S.lock.salt = salt;
-    S.lock.hash = hash;
-    S.lock.mode = 'open';
-    await loadData();
+    const recCode = genRecoveryCode();
+    const recSalt = randomSalt();
+    S.lock.pending = {
+        salt, hash: await hashCode(c1, salt),
+        recSalt, recHash: await hashCode(normRecovery(recCode), recSalt),
+        recCode, fromDrive: false
+    };
+    S.lock.err = '';
+    S.lock.mode = 'recovery';
     render();
-    toast('الكود اتحفظ — التطبيق اتفتح');
+}
+
+async function confirmRecovery() {
+    const p = S.lock.pending;
+    if (!p) { S.lock.mode = 'setup'; render(); return; }
+    await DB.setMeta('lockSalt', p.salt);
+    await DB.setMeta('lockHash', p.hash);
+    await DB.setMeta('recSalt', p.recSalt);
+    await DB.setMeta('recHash', p.recHash);
+    S.lock.salt = p.salt;
+    S.lock.hash = p.hash;
+    S.lock.recSalt = p.recSalt;
+    S.lock.recHash = p.recHash;
+    S.lock.pending = null;
+    S.lock.mode = 'open';
+    if (p.fromDrive) await loadData();
+    else await loadData();
+    render();
+    toast('الكود وكود الاسترجاع اتحفظوا');
 }
 
 async function doUnlock() {
     if (Date.now() < S.lock.until) return;
     const code = (($('#lockCode') || {}).value || '').trim();
-    const err = $('#lockErr');
     if (!/^[0-9]{4,6}$/.test(code)) { S.lock.err = 'ادخل الكود (أرقام).'; render(); return; }
     const h = await hashCode(code, S.lock.salt);
     if (h === S.lock.hash) {
@@ -234,6 +327,184 @@ async function doUnlock() {
     render();
 }
 
+function openForgot() {
+    S.lock.mode = 'forgot';
+    S.lock.err = '';
+    render();
+}
+
+async function doRecover() {
+    const raw = (($('#recInput') || {}).value || '');
+    const code = normRecovery(raw);
+    if (code.length !== 8) { S.lock.err = 'كود الاسترجاع ٨ خانات.'; render(); return; }
+    const h = await hashCode(code, S.lock.recSalt);
+    if (h !== S.lock.recHash) { S.lock.err = 'كود الاسترجاع غلط.'; render(); return; }
+    S.lock.recovered = true;
+    S.lock.err = '';
+    S.lock.mode = 'reset';
+    render();
+}
+
+async function saveReset() {
+    const c1 = (($('#lockCode') || {}).value || '').trim();
+    const c2 = (($('#lockCode2') || {}).value || '').trim();
+    const err = $('#lockErr');
+    if (!/^[0-9]{4,6}$/.test(c1)) { err.hidden = false; err.textContent = 'الكود لازم يكون ٤ لـ ٦ أرقام.'; return; }
+    if (c1 !== c2) { err.hidden = false; err.textContent = 'الكودين مش زي بعض.'; return; }
+    const salt = randomSalt();
+    const recCode = genRecoveryCode();
+    const recSalt = randomSalt();
+    S.lock.pending = {
+        salt, hash: await hashCode(c1, salt),
+        recSalt, recHash: await hashCode(normRecovery(recCode), recSalt),
+        recCode, fromDrive: !!S.lock.fromDrive
+    };
+    S.lock.mode = 'recovery';
+    render();
+}
+
+async function copyRecovery() {
+    const code = (S.lock.pending && S.lock.pending.recCode) || '';
+    try {
+        await navigator.clipboard.writeText(code);
+        toast('اتنسخ');
+    } catch (e) { toast('اختار الكود وانسخه'); }
+}
+
+function printRecovery() {
+    window.print();
+}
+
+async function recoverWithGoogle() {
+    if (!SYNC.configured()) return;
+    try {
+        const t = await SYNC.connect(true);
+        const file = await SYNC.driveFind(t, SYNC.sync.fileName);
+        if (!file) { S.lock.err = 'مفيش نسخة محفوظة على الحساب ده.'; S.lock.mode = 'forgot'; render(); return; }
+        const remote = await SYNC.driveDownload(t, file.id);
+        await DB.replaceAll(remote.data);
+        await DB.setMeta('lastSyncAt', Date.now());
+        await DB.setMeta('googleLinked', true);
+        S.lock.googleLinked = true;
+        S.lock.fromDrive = true;
+        S.lock.err = '';
+        S.lock.mode = 'reset';
+        render();
+        toast('اتأكد إنه نفس الحساب — البيانات رجعت');
+    } catch (e) {
+        S.lock.err = 'تعذر الدخول بجوجل: ' + ((e && e.message) || e);
+        S.lock.mode = 'forgot';
+        render();
+    }
+}
+
+function wipeFromLock() {
+    openSheet('مسح البيانات والبدء من جديد', `
+      <p class="hint-line">ده بيمسح كل العملاء والوحدات وسجل النشاط من الجهاز، وكمان الكود وكود الاسترجاع. مفيش رجوع إلا من نسخة درايف أو ملف صدّرته.</p>
+      <div class="field"><div class="field-top"><span class="field-label">اكتب كلمة «مسح» للتأكيد</span></div>
+        <span class="input-wrap"><input class="num txt-ar" id="wipeWord" type="text" autocomplete="off"></span></div>
+      <p class="err-line" id="wipeErr" hidden></p>
+      <button class="btn danger block" style="margin-top:8px" data-act="doWipeFromLock">امسح</button>
+      <button class="btn ghost block" style="margin-top:8px" data-act="closeSheet">إلغاء</button>`);
+}
+
+async function doWipeFromLock() {
+    const w = (($('#wipeWord') || {}).value || '').trim();
+    if (w !== 'مسح') { const e = $('#wipeErr'); e.hidden = false; e.textContent = 'اكتب كلمة «مسح» بالظبط.'; return; }
+    await DB.clearAll();
+    for (const k of ['lockSalt', 'lockHash', 'recSalt', 'recHash', 'googleLinked', 'bioOn', 'bioCredId']) await DB.setMeta(k, null);
+    S.lock = { mode: 'setup', salt: null, hash: null, attempts: 0, until: 0, err: '', pending: null, bioOn: false, bioAvailable: S.lock.bioAvailable, useCode: false, googleLinked: false };
+    S.data = { clients: [], units: [], activities: [] };
+    closeSheet();
+    render();
+}
+
+async function registerBio() {
+    if (!S.lock.bioAvailable) { toast('الجهاز ده مفيهوش بصمة متاحة للمتصفح'); return; }
+    try {
+        const cred = await navigator.credentials.create({
+            publicKey: {
+                challenge: randomBytes(32),
+                rp: { name: 'المستشار CRM', id: location.hostname },
+                user: { id: randomBytes(16), name: 'crm-user', displayName: 'المستشار CRM' },
+                pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+                authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' },
+                timeout: 60000,
+                attestation: 'none'
+            }
+        });
+        const id = b64(cred.rawId);
+        await DB.setMeta('bioCredId', id);
+        await DB.setMeta('bioOn', true);
+        S.lock.bioCredId = id;
+        S.lock.bioOn = true;
+        closeSheet();
+        render();
+        toast('البصمة اتفعّلت');
+    } catch (e) {
+        toast('مقدرتش أفعّل البصمة: ' + ((e && (e.name || e.message)) || 'خطأ'));
+    }
+}
+
+async function removeBio() {
+    await DB.setMeta('bioOn', false);
+    await DB.setMeta('bioCredId', null);
+    S.lock.bioOn = false;
+    S.lock.bioCredId = null;
+    closeSheet();
+    render();
+    toast('البصمة اتشالت');
+}
+
+async function bioUnlock() {
+    if (!S.lock.bioCredId) return;
+    try {
+        const assertion = await navigator.credentials.get({
+            publicKey: {
+                challenge: randomBytes(32),
+                timeout: 60000,
+                userVerification: 'required',
+                allowCredentials: [{ type: 'public-key', id: unb64(S.lock.bioCredId) }]
+            }
+        });
+        if (!assertion) { S.lock.useCode = true; render(); return; }
+        S.lock.mode = 'open';
+        S.lock.err = '';
+        S.lock.useCode = false;
+        await loadData();
+        render();
+    } catch (e) {
+        // cancelled or failed → straight back to the code, no lockout
+        S.lock.useCode = true;
+        S.lock.err = '';
+        render();
+    }
+}
+
+async function restoreFromDrive() {
+    if (!SYNC.configured()) return;
+    S.lock.err = '';
+    S.lock.mode = 'locked';
+    render();
+    try {
+        const t = await SYNC.connect(true);
+        const file = await SYNC.driveFind(t, SYNC.sync.fileName);
+        if (!file) { S.lock.err = 'مفيش نسخة على درايف الحساب ده.'; render(); return; }
+        const remote = await SYNC.driveDownload(t, file.id);
+        await DB.replaceAll(remote.data);
+        await DB.setMeta('lastSyncAt', Date.now());
+        S.lock.fromDrive = true;
+        S.lock.mode = 'reset';
+        S.lock.err = '';
+        render();
+        toast('البيانات رجعت — حدد كود جديد');
+    } catch (e) {
+        S.lock.err = 'تعذر الاسترجاع: ' + (e.message || e);
+        S.lock.mode = 'locked';
+        render();
+    }
+}
+
 function lockNow() {
     S.lock.mode = 'locked';
     S.lock.err = '';
@@ -251,7 +522,7 @@ function openChangeCode() {
         <span class="input-wrap"><input class="num" id="cc_new2" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></span></div>
       <p class="err-line" id="ccErr" hidden></p>
       <button class="btn primary block" style="margin-top:8px" data-act="doChangeCode">احفظ الكود الجديد</button>
-      <div class="warn-box" style="margin-top:10px">لو نسيت الكود مفيش استرجاع — البيانات محلية على الجهاز، والطريقة الوحيدة تمسح بيانات الموقع وتبدأ من الأول.</div>`);
+      <div class="warn-box" style="margin-top:10px">كود الاسترجاع اللي عندك بيفضل شغال. ${RECOVERY_WARNING}</div>`);
 }
 
 async function doChangeCode() {
@@ -1138,6 +1409,9 @@ function settingsHTML() {
     </div>
     <div class="divider"></div>
     <div class="row"><span class="lab">قفل التطبيق <small>بكود، بيتطلب كل مرة تفتح</small></span><span class="val">مفعّل</span></div>
+    ${S.lock.bioAvailable ? `<div class="row"><span class="lab">فتح بالبصمة <small>اختياري — البصمة جزء من قفل الشاشة، مش تشفير</small></span><span class="val">${S.lock.bioOn ? 'مفعّلة' : 'مقفولة'}</span></div>
+      <button class="btn ${S.lock.bioOn ? 'ghost' : 'gold'} block" style="margin:8px 0 0" data-act="${S.lock.bioOn ? 'removeBio' : 'registerBio'}">${S.lock.bioOn ? 'شيل البصمة' : 'فعّل البصمة'}</button>`
+    : `<div class="row"><span class="lab">فتح بالبصمة</span><span class="val">الجهاز مش بيدعمها</span></div>`}
     <div class="actions" style="margin:8px 0 0">
       <button class="btn ghost" data-act="lockNow">اقفل دلوقتي</button>
       <button class="btn ghost" data-act="openChangeCode">تغيير الكود</button>
@@ -1617,6 +1891,21 @@ function onClick(e) {
         case 'closeSheet': closeSheet(); break;
         case 'openSettings': openSettings(); break;
         case 'saveCode': saveCode(); break;
+        case 'confirmRecovery': confirmRecovery(); break;
+        case 'copyRecovery': copyRecovery(); break;
+        case 'printRecovery': printRecovery(); break;
+        case 'openForgot': openForgot(); break;
+        case 'doRecover': doRecover(); break;
+        case 'saveReset': saveReset(); break;
+        case 'backToLock': S.lock.mode = 'locked'; S.lock.err = ''; render(); break;
+        case 'restoreFromDrive': restoreFromDrive(); break;
+        case 'recoverWithGoogle': recoverWithGoogle(); break;
+        case 'wipeFromLock': wipeFromLock(); break;
+        case 'doWipeFromLock': doWipeFromLock(); break;
+        case 'bioUnlock': bioUnlock(); break;
+        case 'showCode': S.lock.useCode = true; render(); break;
+        case 'registerBio': registerBio(); break;
+        case 'removeBio': removeBio(); break;
         case 'unlock': doUnlock(); break;
         case 'lockNow': lockNow(); break;
         case 'syncConnect': syncConnect(); break;
@@ -1875,6 +2164,8 @@ async function reallyDeleteUnit(id) {
 async function syncConnect() {
     try {
         await SYNC.connect(true);
+        await DB.setMeta('googleLinked', true);
+        S.lock.googleLinked = true;
         toast('اتصل بجوجل — بزامن دلوقتي');
         await runSync({ interactive: true });
     } catch (e) {
@@ -1902,8 +2193,15 @@ async function init() {
     }
     const salt = await DB.getMeta('lockSalt', null);
     const hash = await DB.getMeta('lockHash', null);
+    const recSalt = await DB.getMeta('recSalt', null);
+    const recHash = await DB.getMeta('recHash', null);
     if (!salt || !hash) { S.lock.mode = 'setup'; }
-    else { S.lock.salt = salt; S.lock.hash = hash; S.lock.mode = 'locked'; }
+    else { S.lock.salt = salt; S.lock.hash = hash; S.lock.recSalt = recSalt; S.lock.recHash = recHash; S.lock.mode = 'locked'; }
+    S.lock.googleLinked = !!(await DB.getMeta('googleLinked', false));
+    S.lock.bioOn = !!(await DB.getMeta('bioOn', false));
+    S.lock.bioCredId = await DB.getMeta('bioCredId', null);
+    S.lock.bioAvailable = await bioAvailable();
+    S.lock.useCode = false;
     render();
     document.addEventListener('click', onClick);
     document.addEventListener('input', onInput);
