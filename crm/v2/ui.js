@@ -19,7 +19,8 @@ function render() {
 
 function headerHTML(title, sub, back) {
   return '<div class="hdr">' +
-    (back ? '<button class="iconbtn" onclick="back()">→</button>' : '') +
+    (back ? '<button class="iconbtn" onclick="back()">→</button>'
+          : '<img class="brand" src="./assets/logo-160.png" alt="المستشار" width="34" height="34"/>') +
     '<div class="t"><h1>' + esc(title) + '</h1><div class="s">' + esc(sub || '') + '</div></div>' +
     '<select onchange="switchUser(this.value)" style="background:var(--navy-850);color:var(--cream);border:1px solid var(--line-2);border-radius:10px;padding:7px 8px;font-family:inherit;font-size:12px">' +
       (S.people || []).map((p) => '<option value="' + esc(p.name) + '"' + (p.name === S.me ? ' selected' : '') + '>' + esc(p.name) + ' · ' + ROLE_AR[p.role] + '</option>').join('') +
@@ -292,6 +293,7 @@ function renderLogin(err) {
   document.getElementById('tabbar').style.display = 'none';
   document.getElementById('app').innerHTML =
     '<div class="login">' +
+      '<img class="lg-logo" src="./assets/logo-320.png" alt="The Consultant" width="96" height="96"/>' +
       '<div class="lg-t">المستشار CRM</div>' +
       '<div class="lg-s">ادخل باسمك والباسورد</div>' +
       '<div class="field"><label>الاسم</label><input id="lg_u" autocomplete="username" placeholder="اسمك زي ما هو في الشيت"/></div>' +
