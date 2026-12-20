@@ -2,10 +2,8 @@
    المستشار CRM v2 — الواجهة (الجزء الأول: كارت العميل + سجل الأكشن)
    ============================================================ */
 
-const isTL = () => ((S.role || 'tl') === 'tl');
-
 function render() {
-  if (VIEW.tab === 'team' && !isTL()) VIEW.tab = 'today';
+  if (VIEW.tab === 'team' && !canTeam()) VIEW.tab = 'today';
   const app = document.getElementById('app');
   if (VIEW.clientId) app.innerHTML = clientCardHTML(VIEW.clientId);
   else if (VIEW.tab === 'today') app.innerHTML = todayHTML();
@@ -14,7 +12,7 @@ function render() {
   else app.innerHTML = reportsHTML();
   document.querySelectorAll('.tabbar button').forEach((b) => {
     b.classList.toggle('on', !VIEW.clientId && b.dataset.tab === VIEW.tab);
-    if (b.dataset.tab === 'team') b.style.display = isTL() ? '' : 'none';
+    if (b.dataset.tab === 'team') b.style.display = canTeam() ? '' : 'none';
   });
   window.scrollTo(0, 0);
 }
@@ -23,12 +21,14 @@ function headerHTML(title, sub, back) {
   return '<div class="hdr">' +
     (back ? '<button class="iconbtn" onclick="back()">→</button>' : '') +
     '<div class="t"><h1>' + esc(title) + '</h1><div class="s">' + esc(sub || '') + '</div></div>' +
-    '<button class="pill ' + (isTL() ? 'wait' : '') + '" style="border:1px solid var(--line-2);padding:8px 10px" onclick="toggleRole()">' + (isTL() ? 'تيم ليدر' : 'سيلز') + '</button>' +
+    '<select onchange="switchUser(this.value)" style="background:var(--navy-850);color:var(--cream);border:1px solid var(--line-2);border-radius:10px;padding:7px 8px;font-family:inherit;font-size:12px">' +
+      (S.people || []).map((p) => '<option value="' + esc(p.name) + '"' + (p.name === S.me ? ' selected' : '') + '>' + esc(p.name) + ' · ' + ROLE_AR[p.role] + '</option>').join('') +
+    '</select>' +
     '<button class="iconbtn" onclick="newClient()">+</button></div>';
 }
 
 function todayHTML() {
-  const all = S.clients;
+  const all = visibleClients();
   const due = all.filter((c) => { const nf = nextFollowOf(c); return nf && new Date(nf) < new Date(); });
   const today = all.filter((c) => {
     const nf = nextFollowOf(c);
@@ -52,7 +52,9 @@ function todayHTML() {
 function teamHTML() {
   const now = nowISO();
   let h = headerHTML('التيم', 'مين واقف فين دلوقتي');
-  const rows = S.users.map((u) => {
+  const scope = scopeNames();
+  const rows = (S.people || []).filter((p) => scope.indexOf(p.name) >= 0).map((p) => {
+    const u = p.name;
     const open = S.clients.filter((c) => c.owner === u && ['new','contacted','meeting','waiting'].indexOf(c.stage) >= 0);
     const late = open.filter((c) => ['late','pull'].indexOf(deadlineState(c).state) >= 0);
     const blocked = S.blocked && S.blocked[u] && S.blocked[u] > now;
@@ -62,7 +64,7 @@ function teamHTML() {
     '<div class="row"><div class="main"><div class="nm">' + esc(r.u) + (r.blocked ? ' · موقوف' : '') + '</div>' +
     '<div class="meta"><span>' + r.open + ' عميل مفتوح</span><span class="dot"></span><span>' + r.late + ' عدّى المهلة</span></div></div>' +
     '<span class="pill ' + (r.late ? 'late' : '') + '">' + (r.late ? 'متأخر' : 'تمام') + '</span></div>').join('') + '</div>';
-  const lateAll = S.clients.filter((c) => c.owner && ['late','pull'].indexOf(deadlineState(c).state) >= 0);
+  const lateAll = S.clients.filter((c) => c.owner && scope.indexOf(c.owner) >= 0 && ['late','pull'].indexOf(deadlineState(c).state) >= 0);
   h += '<div class="sec"><h2>عدّوا المهلة</h2><span class="c">' + lateAll.length + '</span></div>';
   h += '<div class="list">' + (lateAll.length ? lateAll.map((c) => {
     const st = deadlineState(c);
@@ -73,6 +75,17 @@ function teamHTML() {
       '<button class="pill late" onclick="pullToMe(\'' + c.id + '\')">اسحب</button></div>';
   }).join('') : '<div class="empty">مفيش حد عدّى المهلة.</div>') + '</div>';
   const pool = S.clients.filter((c) => !c.owner && ['new','contacted','meeting','waiting'].indexOf(c.stage) >= 0);
+  if (me().role === 'manager' || me().role === 'admin') {
+    h += '<div class="sec"><h2>التيمات</h2><span class="c">' + TEAMS.length + '</span></div><div class="list">' +
+      TEAMS.map((t) => {
+        const ppl = (S.people || []).filter((p) => p.team === t.id);
+        const open = S.clients.filter((c) => ppl.some((p) => p.name === c.owner) && ['new','contacted','meeting','waiting'].indexOf(c.stage) >= 0).length;
+        const late = S.clients.filter((c) => ppl.some((p) => p.name === c.owner) && ['late','pull'].indexOf(deadlineState(c).state) >= 0).length;
+        return '<div class="row"><div class="main"><div class="nm">' + esc(t.name) + '</div>' +
+          '<div class="meta"><span>' + ppl.length + ' أشخاص</span><span class="dot"></span><span>' + open + ' عميل مفتوح</span></div></div>' +
+          '<span class="pill ' + (late ? 'late' : '') + '">' + (late ? late + ' متأخر' : 'تمام') + '</span></div>';
+      }).join('') + '</div>';
+  }
   h += '<div class="sec"><h2>البول</h2><span class="c">' + pool.length + '</span></div>';
   h += '<div class="list">' + (pool.length ? pool.map((c) =>
     '<div class="row"><div class="main"><div class="nm">' + esc(c.name) + '</div>' +
@@ -83,7 +96,7 @@ function teamHTML() {
 }
 
 function clientsHTML() {
-  const list = S.clients.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
+  const list = visibleClients().slice().sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
   return headerHTML('العملاء', list.length + ' عميل') +
     '<div class="card" style="margin:10px 14px;padding:10px 12px;background:var(--navy-850);border:1px solid var(--line);border-radius:14px">' +
     '<input id="q" placeholder="دوّر بالاسم أو الرقم أو الكامبين" oninput="filterRows(this.value)" ' +
@@ -103,6 +116,10 @@ function rowHTML(c) {
 function clientCardHTML(id) {
   const c = S.clients.find((x) => x.id === id);
   if (!c) return headerHTML('مش موجود', '', 1) + '<div class="empty">العميل مش موجود.</div>';
+  if (!canSeeClient(c)) {
+    return headerHTML('مش من صلاحياتك', '', 1) +
+      '<div class="empty">العميل ده مش تبع نطاقك.<br/>إنت ' + esc(ROLE_AR[me().role]) + ' ومش شايف غير عملاء نطاقك.</div>';
+  }
   const acts = actionsOf(id);
   const nf = nextFollowOf(c), lc = lastContactOf(c), fs = followState(c);
   const budget = (c.budgetFrom || c.budgetTo) ? (million(c.budgetFrom) + ' – ' + million(c.budgetTo)).trim() : 'مفتوحة';
@@ -139,7 +156,7 @@ function actHTML(a) {
 
 function reportsHTML() {
   const byArea = {}, byCamp = {}, byStage = {};
-  S.clients.forEach((c) => {
+  visibleClients().forEach((c) => {
     byArea[c.area || 'غير محدد'] = (byArea[c.area || 'غير محدد'] || 0) + 1;
     byCamp[c.campaign || 'بدون كامبين'] = (byCamp[c.campaign || 'بدون كامبين'] || 0) + 1;
     byStage[stageOf(c.stage)] = (byStage[stageOf(c.stage)] || 0) + 1;
@@ -154,10 +171,11 @@ function reportsHTML() {
 }
 
 /* ---------- أحداث ---------- */
-function toggleRole() {
-  S.role = isTL() ? 'sales' : 'tl';
-  if (!isTL() && VIEW.tab === 'team') VIEW.tab = 'today';
-  persist('role').then(render);
+function switchUser(name) {
+  S.me = name;
+  VIEW.clientId = null;
+  if (!canTeam()) VIEW.tab = 'today';
+  persist('me').then(render);
 }
 
 function setTab(t) { VIEW.tab = t; VIEW.clientId = null; render(); }
@@ -281,6 +299,8 @@ async function saveNewClient() {
   }
   // روابط مباشرة: #t=clients أو #c=0 (ترتيب العميل)
   const h = location.hash || '';
+  const m = h.match(/[#&]u=([^&]+)/);
+  if (m) { S.me = decodeURIComponent(m[1]); }
   if (h.indexOf('#c=') === 0) {
     const i = Number(h.slice(3));
     if (S.clients[i]) VIEW.clientId = S.clients[i].id;
