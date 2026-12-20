@@ -1754,21 +1754,53 @@ function openSettings() {
     if (inp) inp.addEventListener('change', onImportFile);
 }
 
+/* ---------- saving a file onto the phone ----------
+   Chrome on Android has no download shelf inside the installed app, and a blob
+   download started there can be dropped without a word. On Android the file goes
+   to the share sheet instead, so he picks where it lands (Files, Drive, WhatsApp).
+   Anywhere else, or when sharing is refused, it stays a plain download. */
+function isAndroid() {
+    return /Android/i.test(navigator.userAgent || '');
+}
+
 function download(blob, filename) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = filename;
+    a.style.display = 'none';
     document.body.appendChild(a);
     a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    /* the link stays in the page and the blob stays alive for a while: Android
+       Chrome cancels a download whose link is pulled or revoked in the same tick */
+    setTimeout(() => { try { a.remove(); } catch (e) {} }, 30000);
+    setTimeout(() => { try { URL.revokeObjectURL(url); } catch (e) {} }, 60000);
 }
 
-function exportJson() {
+async function saveFile(blob, filename, title) {
+    let file = null;
+    try { file = new File([blob], filename, { type: blob.type || 'application/octet-stream' }); } catch (e) { file = null; }
+    if (file && isAndroid() && navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+            await navigator.share({ files: [file], title: title || filename });
+            return 'shared';
+        } catch (e) {
+            if (e && e.name === 'AbortError') return 'cancelled';
+        }
+    }
+    download(blob, filename);
+    return 'downloaded';
+}
+
+function saveNote(res, kind) {
+    if (res === 'shared') toast('اختار مكان حفظ الملف من القائمة');
+    else if (res === 'downloaded') toast(kind === 'csv' ? 'اتنزل ملف CSV في التنزيلات' : 'اتنزل ملف JSON في التنزيلات');
+}
+
+async function exportJson() {
     const data = DB.buildExport(S.data);
-    download(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), `crm-backup-${todayISO()}.json`);
-    toast('اتنزل ملف JSON');
+    const res = await saveFile(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), `crm-backup-${todayISO()}.json`, 'نسخة CRM');
+    saveNote(res, 'json');
 }
 
 function csvCell(v) {
@@ -1776,7 +1808,7 @@ function csvCell(v) {
     return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }
 
-function exportCsv() {
+async function exportCsv() {
     const en = I18N.isEn();
     const head = en
         ? ['Name', 'Mobile', 'Budget from', 'Budget to', 'Areas', 'Type', 'Purpose', 'Payment method', 'Stage', 'Follow-up date', 'Delivery year', 'Notes']
@@ -1787,8 +1819,8 @@ function exportCsv() {
         c.nextFollowUp, c.deliveryBy, c.notes
     ]);
     const csv = '\uFEFF' + [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n');
-    download(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `crm-clients-${todayISO()}.csv`);
-    toast('اتنزل ملف CSV');
+    const res = await saveFile(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `crm-clients-${todayISO()}.csv`, 'عملاء CRM');
+    saveNote(res, 'csv');
 }
 
 async function snapshotNow() {
