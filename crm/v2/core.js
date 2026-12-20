@@ -1,0 +1,173 @@
+/* ============================================================
+   المستشار CRM v2 — النواة
+   كل كتابة بتمر من DB.write. لما GATEWAY يتحط، القراءة والكتابة
+   كلهم بيروحوا على بوابة Apps Script (مفيش كتابة خلايا مباشرة).
+   ============================================================ */
+const GATEWAY = '';            // فاضي = وضع محلي على الجهاز
+const LS_KEY = 'consultant_crm_v2';
+
+const AREAS = ['التجمع الخامس', 'العاصمة الإدارية', 'مستقبل سيتي', 'غير محدد'];
+const STAGES = [
+  { id: 'new', ar: 'جديد' },
+  { id: 'contacted', ar: 'اتكلمت' },
+  { id: 'meeting', ar: 'اجتماع' },
+  { id: 'reserved', ar: 'محجوز' },
+  { id: 'closed', ar: 'مقفول' },
+  { id: 'lost', ar: 'ضايع' },
+  { id: 'future', ar: 'مستقبل' },
+  { id: 'waiting', ar: 'مستني رد' }
+];
+const ACT_TYPES = [
+  { id: 'call', ar: 'مكالمة' },
+  { id: 'whatsapp', ar: 'واتساب' },
+  { id: 'note', ar: 'ملاحظة' },
+  { id: 'meeting', ar: 'اجتماع' },
+  { id: 'visit', ar: 'زيارة' },
+  { id: 'transfer', ar: 'تحويل' },
+  { id: 'stage', ar: 'تغيير مرحلة' }
+];
+const RESULTS = ['رد', 'مردش', 'مشغول', 'رقم غلط', 'مهتم', 'مش مهتم'];
+const USERS = ['بيتر', 'أمير', 'عمر', 'آية', 'محمد'];
+const CURRENT_USER = 'بيتر';   // هيتبدل باختيار المستخدم بعدين
+
+const DB = {
+  async read() {
+    if (GATEWAY) {
+      const r = await fetch(GATEWAY + '?action=read');
+      if (!r.ok) throw new Error('gateway read failed: ' + r.status);
+      return await r.json();
+    }
+    const raw = localStorage.getItem(LS_KEY);
+    return raw ? JSON.parse(raw) : null;
+  },
+  async write(state, op) {
+    if (GATEWAY) {
+      const r = await fetch(GATEWAY, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ op: op, state: state })
+      });
+      if (!r.ok) throw new Error('gateway write failed: ' + r.status);
+      return await r.json();
+    }
+    localStorage.setItem(LS_KEY, JSON.stringify(state));
+    return { ok: true };
+  }
+};
+
+let S = { clients: [], actions: [], campaigns: [], seq: 1 };
+let VIEW = { tab: 'today', clientId: null };
+
+const uid = (p) => p + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+const nowISO = () => new Date().toISOString();
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fmt = (iso) => {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return d.toLocaleDateString('ar-EG-u-nu-latn', { day: '2-digit', month: 'short' }) + ' · ' +
+         d.toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
+};
+const money = (n) => (n == null || n === '') ? '—' : Number(n).toLocaleString('en-US');
+const million = (n) => {
+  if (n == null || n === '') return '';
+  const v = Number(n);
+  if (v >= 1e6) return (v / 1e6).toFixed(v % 1e6 === 0 ? 0 : 1).replace(/\.0$/, '') + ' مليون';
+  if (v >= 1e3) return (v / 1e3).toFixed(0) + ' ألف';
+  return String(v);
+};
+const stageOf = (id) => (STAGES.find((s) => s.id === id) || { ar: id }).ar;
+const typeOf = (id) => (ACT_TYPES.find((t) => t.id === id) || { ar: id }).ar;
+
+/* ---------- مشتقات: كلها من سجل الأكشن، مفيش تكرار ---------- */
+function actionsOf(cid) {
+  return S.actions.filter((a) => a.clientId === cid).sort((a, b) => b.at.localeCompare(a.at));
+}
+function lastContactOf(c) {
+  const a = actionsOf(c.id).filter((x) => x.type !== 'stage')[0];
+  return (a && a.at) || c.lastContact || null;
+}
+function nextFollowOf(c) {
+  const a = actionsOf(c.id).filter((x) => x.nextFollow)[0];
+  return (a && a.nextFollow) || c.nextFollow || null;
+}
+function followState(c) {
+  const nf = nextFollowOf(c);
+  if (!nf) return { cls: '', label: 'من غير متابعة' };
+  const d = new Date(nf), t = new Date();
+  if (d < t) return { cls: 'late', label: 'متأخر · ' + fmt(nf) };
+  if (d.toDateString() === t.toDateString()) return { cls: 'today', label: 'النهاردة · ' + fmt(nf) };
+  return { cls: '', label: fmt(nf) };
+}
+function stagePill(c) {
+  if (c.stage === 'waiting') return 'wait';
+  if (c.stage === 'new') return 'new';
+  return '';
+}
+
+/* ---------- بيانات تجريبية للعرض فقط ---------- */
+function seed() {
+  const t = Date.now(), H = 3600e3;
+  const mk = (o) => Object.assign({
+    id: uid('c'), name: '', phone: '', area: '', budgetFrom: null, budgetTo: null,
+    campaign: '', stage: 'new', owner: '', lastContact: null, nextFollow: null,
+    notes: '', createdAt: new Date(t - 6 * 24 * H).toISOString()
+  }, o);
+  const clients = [
+    mk({ name: 'أحمد سمير', phone: '01001234567', area: 'التجمع الخامس', budgetFrom: 6000000, budgetTo: 8000000,
+      campaign: 'كامبين التجمع — ديسمبر', stage: 'contacted', owner: 'بيتر',
+      nextFollow: new Date(t - 1 * H).toISOString(), notes: 'بيدور على ٣ غرف.' }),
+    mk({ name: 'منى عبد الرحمن', phone: '01122334455', area: 'العاصمة الإدارية', budgetFrom: 4500000, budgetTo: 6000000,
+      campaign: 'كامبين العاصمة — ديسمبر', stage: 'meeting', owner: 'أمير',
+      nextFollow: new Date(t + 3 * H).toISOString() }),
+    mk({ name: 'كريم فؤاد', phone: '01233445566', area: 'مستقبل سيتي', budgetFrom: 9000000, budgetTo: 12000000,
+      campaign: 'كامبين مستقبل سيتي', stage: 'waiting', owner: 'عمر',
+      nextFollow: new Date(t + 2 * H).toISOString() }),
+    mk({ name: 'سارة حسن', phone: '01555667788', area: 'التجمع الخامس', budgetFrom: 5000000, budgetTo: 7000000,
+      campaign: 'كامبين التجمع — ديسمبر', stage: 'new', owner: '',
+      nextFollow: new Date(t + 30 * 60e3).toISOString() })
+  ];
+  const actions = [
+    { id: uid('a'), clientId: clients[0].id, type: 'call', result: 'رد', note: 'اتكلمنا، عايز يشوف أونلاين.',
+      user: 'بيتر', at: new Date(t - 2 * H).toISOString(), nextFollow: new Date(t - 1 * H).toISOString(), auto: false },
+    { id: uid('a'), clientId: clients[0].id, type: 'whatsapp', result: '', note: 'بعته بروشور المشروع والأسعار.',
+      user: 'بيتر', at: new Date(t - 2 * H + 120e3).toISOString(), nextFollow: new Date(t - 1 * H).toISOString(), auto: false },
+    { id: uid('a'), clientId: clients[1].id, type: 'meeting', result: 'مهتم', note: 'اجتماع في المكتب بكرة.',
+      user: 'أمير', at: new Date(t - 26 * H).toISOString(), nextFollow: new Date(t + 3 * H).toISOString(), auto: false },
+    { id: uid('a'), clientId: clients[2].id, type: 'whatsapp', result: '', note: 'بعته العرض، مستني رد.',
+      user: 'عمر', at: new Date(t - 3 * H).toISOString(), nextFollow: new Date(t + 2 * H).toISOString(), auto: false },
+    { id: uid('a'), clientId: clients[2].id, type: 'stage', result: '', note: 'المرحلة اتغيرت لـ«مستني رد»',
+      user: 'النظام', at: new Date(t - 3 * H).toISOString(), nextFollow: null, auto: true }
+  ];
+  return { clients: clients, actions: actions, campaigns: ['كامبين التجمع — ديسمبر', 'كامبين العاصمة — ديسمبر', 'كامبين مستقبل سيتي'], seq: 1 };
+}
+
+/* ---------- الكتابة ---------- */
+async function persist(op) {
+  try { await DB.write(S, op); }
+  catch (e) { alert('مش قادر أحفظ: ' + e.message); }
+}
+
+async function addAction(clientId, data) {
+  const a = {
+    id: uid('a'), clientId: clientId, type: data.type, result: data.result || '',
+    note: data.note || '', user: CURRENT_USER, at: nowISO(),
+    nextFollow: data.nextFollow || null, auto: false
+  };
+  S.actions.push(a);
+  const c = S.clients.find((x) => x.id === clientId);
+  if (c) {
+    if (data.stage) c.stage = data.stage;
+    if (data.nextFollow) c.nextFollow = data.nextFollow;
+    c.lastContact = a.at;
+    if (data.type === 'whatsapp' && !data.stage) c.stage = 'waiting';
+  }
+  await persist('addAction');
+  return a;
+}
+
+function waText(c) {
+  return 'أهلاً ' + (c.name || '') + '،\nمعاك ' + CURRENT_USER + ' من المستشار.\n' +
+    (c.area ? 'بخصوص ' + c.area + '\n' : '') +
+    (c.budgetTo ? 'في حدود ' + money(c.budgetFrom) + ' – ' + money(c.budgetTo) + ' جنيه\n' : '') +
+    'تحب أبعتلك التفاصيل والأسعار؟';
+}
