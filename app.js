@@ -200,7 +200,7 @@
       pricePerM2Gross: size ? price / size : null,
       pricePerM2Net: netSize ? price / netSize : null,
       effectivePerM2Net: netSize ? (price + fees) / netSize : null,
-      loadingPct: size && netSize ? (size - netSize) / netSize : null,
+      loadingPct: size && netSize ? (size - netSize) / size : null,
       rows: []
     };
     if (errors.length || !firstDate) return R;
@@ -241,13 +241,20 @@
     const net = Number.isFinite(nt) && nt > 0 ? nt : null;
     return {
       gross, net,
-      loadingPct: gross && net && net <= gross ? (gross - net) / net : null,
+      loadingPct: gross && net && net <= gross ? (gross - net) / gross : null,
       netAreaRatio: gross && net && net <= gross ? net / gross : null,
       pricePerM2Gross: gross && price > 0 ? price / gross : null,
       pricePerM2Net: net && price > 0 ? price / net : null,
       effectivePerM2Net: net && price > 0 ? (price + fees) / net : null
     };
   }
+
+  const LTR = v => `<span class="ltr">${v}</span>`;
+
+  const LOAD_REF = {
+    residential: { label: 'سكني', avg: 22, min: 18, max: 25 },
+    commercial: { label: 'تجاري أو إداري', avg: 32, min: 30, max: 35 }
+  };
 
   function benchCompare(unitValue, refStr) {
     const r = num(refStr);
@@ -389,7 +396,7 @@
     inv: Object.assign({}, DEFAULT_INV, load('inv', {})),
     resale: Object.assign({}, DEFAULT_RESALE, load('resale', {})),
     saved: load('saved', []),
-    bench: load('bench', '45000'),
+    ui: Object.assign({ bench: load('bench', '45000'), unitType: 'residential' }, load('ui', {})),
     showAllRows: false,
     showAllFlows: false
   };
@@ -787,6 +794,18 @@
         ${fieldText('netSize', 'المساحة الصافية', 'plan', { suffix: 'م²', ph: '94.5' })}
       </div>
       <div class="calc-line" data-out="calcLoading"></div>
+      <div data-out="netSuggest"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2 class="card-title">التحميل المرجعي</h2><span class="card-hint">سوقي</span></div>
+      ${seg('unitType', 'ui', [{ v: 'residential', t: 'سكني' }, { v: 'commercial', t: 'تجاري / إداري' }])}
+      <div class="ref-load">
+        <div class="ref-main"><span class="ref-num" data-out="refAvg">—</span><span class="ref-cap" data-out="refCap">—</span></div>
+        <div class="ref-range">المدى المعتاد <b data-out="refRange">—</b></div>
+      </div>
+      <div data-out="loadCompare"></div>
+      <div class="note">ده متوسط سوقي مرجعي، مش رقم المشروع. نسبة تحميل المشروع الحقيقية بتتاخد من ورقة المطور.</div>
     </section>
 
     <section class="card">
@@ -803,15 +822,44 @@
   }
 
   function unitOut() {
-    const R = planR(), U = unitR(), B = benchCompare(U.effectivePerM2Net || U.pricePerM2Net, state.bench);
+    const R = planR(), U = unitR(), B = benchCompare(U.effectivePerM2Net || U.pricePerM2Net, state.ui.bench);
     const out = {};
     out.loading = U.loadingPct !== null ? pct(U.loadingPct) : '—';
     out.loadingSub = U.gross && U.net ? `${sqm(U.gross)} إجمالي · ${sqm(U.net)} صافي` : 'اكتب المساحتين';
     out.netPm = U.pricePerM2Net ? money(U.pricePerM2Net) : '—';
     out.effPm = U.effectivePerM2Net ? money(U.effectivePerM2Net) : '—';
     out.calcLoading = U.gross && U.net
-      ? `<span>(${nf2.format(U.gross)} − ${nf2.format(U.net)}) ÷ ${nf2.format(U.net)} = <b>${pct(U.loadingPct)}</b></span>`
+      ? `<span>(${nf2.format(U.gross)} − ${nf2.format(U.net)}) ÷ ${nf2.format(U.gross)} = <b>${pct(U.loadingPct)}</b></span>`
       : '';
+    const ref = LOAD_REF[state.ui.unitType] || LOAD_REF.residential;
+    out.refAvg = LTR(ref.avg + '%');
+    out.refCap = `متوسط ${ref.label}`;
+    out.refRange = LTR(`${ref.min}–${ref.max}%`);
+    if (U.loadingPct !== null) {
+      const p100 = U.loadingPct * 100;
+      const inRange = p100 >= ref.min && p100 <= ref.max;
+      const diff = p100 - ref.avg;
+      const cls = inRange ? 'ok' : 'warn';
+      const title = inRange ? 'جوه المدى السوقي' : (p100 > ref.max ? 'أعلى من المدى السوقي' : 'أقل من المدى السوقي');
+      const gap = Math.abs(diff) < 0.05
+        ? 'مطابق لمتوسط السوق.'
+        : `الفرق ${LTR((diff > 0 ? '+' : '−') + Math.abs(diff).toFixed(1))} نقطة مئوية ${diff > 0 ? 'فوق المتوسط' : 'تحت المتوسط'}.`;
+      out.loadCompare = `<div class="verdict ${cls}">
+        <div class="verdict-head"><span class="verdict-title">${title}</span><span class="chip ${cls}">${pct(U.loadingPct)}</span></div>
+        <p>تحميل وحدتك ${LTR(pct(U.loadingPct))} مقابل متوسط ${ref.label} ${LTR(ref.avg + '%')}. ${gap}</p>
+      </div>`;
+    } else {
+      out.loadCompare = `<div class="calc-note">اكتب المساحتين عشان نقارن تحميل وحدتك بالمرجع.</div>`;
+    }
+    if (U.gross && !U.net) {
+      const sug = Math.round(U.gross * (1 - ref.avg / 100) * 10) / 10;
+      out.netSuggest = `<div class="suggest">
+        <span class="suggest-txt">لو ${LTR(nf2.format(U.gross))} إجمالي على متوسط ${ref.label} ${LTR(ref.avg + '%')}، الصافي المتوقع حوالي <b>${LTR(nf2.format(sug) + ' م²')}</b>. ده نقطة بداية بس.</span>
+        <button type="button" class="suggest-btn" data-act="usenet" data-v="${sug}">استخدم ${nf2.format(sug)}</button>
+      </div>`;
+    } else {
+      out.netSuggest = '';
+    }
     out.rows = [
       row('السعر', money(R.price) + u('')),
       U.pricePerM2Gross ? row('سعر المتر على الإجمالي', money(U.pricePerM2Gross) + u(''), `${money(R.price)} ÷ ${nf2.format(U.gross)}`) : '',
@@ -1015,7 +1063,7 @@
     <section class="card">
       <div class="card-head"><h2 class="card-title">المتر</h2></div>
       ${bullets([
-        'نسبة التحميل = (الإجمالي − الصافي) ÷ الصافي.',
+        'نسبة التحميل = (الإجمالي − الصافي) ÷ الإجمالي. يعني الصافي = الإجمالي − التحميل.',
         'سعر المتر على الصافي = السعر ÷ المساحة الصافية، وشامل الرسوم = (السعر + الرسوم) ÷ الصافي.',
         'المقارنة بالمرجع = سعر متر الوحدة − الرقم المرجعي اللي إنت كتبته.'
       ])}
@@ -1226,6 +1274,11 @@
     if (a === 'proposal') doProposal();
     if (a === 'pdf') doPdf();
     if (a === 'copy') doCopy();
+    if (a === 'usenet') {
+      state.plan.netSize = act.dataset.v;
+      save('plan', state.plan);
+      renderScreen();
+    }
   }
 
   /* ---------------------------------------------------------
