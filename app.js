@@ -519,7 +519,7 @@
         ${fieldText('size', 'إجمالي المساحة', 'plan', { suffix: 'م²', ph: '100' })}
         ${fieldText('netSize', 'المساحة الصافية', 'plan', { suffix: 'م²', ph: '78' })}
       </div>
-      ${fieldText('name', 'اسم الوحدة (اختياري)', 'plan', { ph: 'مثال: أمورادا — 137 م' })}
+      ${fieldText('name', 'اسم الوحدة (اختياري)', 'plan', { ph: 'مثال: أمورادا — 100 م' })}
     </section>
 
     <section class="card">
@@ -676,7 +676,7 @@
         ${fieldText('area', 'المساحة الصافية', 'resale', { suffix: 'م²' })}
         ${fieldText('feePct', 'رسوم التحويل', 'resale', { suffix: '%' })}
       </div>
-      ${fieldText('name', 'اسم الوحدة (اختياري)', 'resale', { ph: 'مثال: أمورادا — ١٣٧ م' })}
+      ${fieldText('name', 'اسم الوحدة (اختياري)', 'resale', { ph: 'مثال: أمورادا — 100 م' })}
     </section>
 
     <section class="card">
