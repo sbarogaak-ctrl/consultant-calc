@@ -625,12 +625,25 @@ async function doLogin() {
 async function startFromServer() {
   try {
     const d = await DB2.fullPull();
-    if (d) S = hydrate(d);
+    if (d) { S = hydrate(d); DB2.saveSnapshot(d); }
     document.getElementById('tabbar').style.display = '';
     render();
     DB2.flush().then((r) => { if (r && r.applied && r.applied.length) DB2.pull().then((x) => { if (x) { S = hydrate(x); render(); } }); }).catch(() => {});
   } catch (e) {
-    document.getElementById('app').innerHTML = '<div class="empty">مش قادر أجيب البيانات من الشيت. جرب تاني.</div>';
+    const snap = DB2.lastSnapshot();
+    if (snap && snap.d) {
+      S = hydrate(snap.d);
+      document.getElementById('tabbar').style.display = '';
+      render();
+      const when = new Date(snap.at).toLocaleString('ar-EG-u-nu-latn', { dateStyle: 'short', timeStyle: 'short' });
+      const bar = document.createElement('div');
+      bar.className = 'offline-bar';
+      bar.textContent = 'الشبكة واقفة — دي بيانات آخر مرة (' + when + ')';
+      document.body.appendChild(bar);
+      return;
+    }
+    document.getElementById('app').innerHTML = '<div class="empty">مش قادر أجيب البيانات من الشيت.<br/>جرب تاني بعد شوية.</div>' +
+      '<div style="padding:0 16px 20px"><button class="btn" onclick="startFromServer()">حاول تاني</button></div>';
   }
 }
 
