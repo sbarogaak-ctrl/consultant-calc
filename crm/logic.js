@@ -157,7 +157,13 @@ export function parseQuery(raw) {
         if (takeCategory(words)) { f.type = id; break; }
     }
     for (const [area, words] of AREA_WORDS) {
-        if (takeCategory(words)) { f.area = area; break; }
+        if (takeCategory(words)) {
+            f.area = area;
+            /* «نيو كايرو» في الكلام اليومي معناها التجمع والقاهرة الجديدة مع بعض،
+               فالشرائح لازم تقول الاتنين مش تخفي واحدة */
+            f.areas = [area].concat(AREA_ALSO[area] || []);
+            break;
+        }
     }
     for (const [st, words] of STATUS_WORDS) {
         if (takeCategory(words)) { f.status = st; break; }
@@ -223,7 +229,7 @@ const fmtM = (n) => {
 export function chipsFor(f) {
     const chips = [];
     if (f.type) chips.push({ k: 'type', label: typeLabel(f.type) });
-    if (f.area) chips.push({ k: 'area', label: f.area });
+    if (f.area) chips.push({ k: 'area', label: (f.areas && f.areas.length > 1) ? f.areas.join(' + ') : f.area });
     if (f.priceMin != null && f.priceMax != null) chips.push({ k: 'price', label: `من ${fmtM(f.priceMin)} لـ ${fmtM(f.priceMax)}` });
     else if (f.priceMax != null) chips.push({ k: 'price', label: `لحد ${fmtM(f.priceMax)}` });
     else if (f.priceMin != null) chips.push({ k: 'price', label: `فوق ${fmtM(f.priceMin)}` });
@@ -233,7 +239,8 @@ export function chipsFor(f) {
 }
 
 function finish(f) {
-    f.areaIn = f.area ? [f.area].concat(AREA_ALSO[f.area] || []) : null;
+    if (f.area && !(f.areas && f.areas.length)) f.areas = [f.area];
+    if (!f.area) f.areas = null;
     f.chips = chipsFor(f);
     f.understood = f.chips.length > 0;
     return f;
@@ -242,10 +249,8 @@ function finish(f) {
 export function filterUnits(units, f) {
     return units.filter((u) => {
         if (f.type && u.type !== f.type) return false;
-        if (f.area) {
-            const want = f.areaIn && f.areaIn.length ? f.areaIn : [f.area];
-            if (want.indexOf(u.area) === -1) return false;
-        }
+        const want = (f.areas && f.areas.length) ? f.areas : (f.area ? [f.area] : null);
+        if (want && want.indexOf(u.area) === -1) return false;
         const price = Number(u.price);
         const hasPrice = Number.isFinite(price) && price > 0;
         const year = Number(u.deliveryYear);

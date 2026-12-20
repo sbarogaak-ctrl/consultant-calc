@@ -8,7 +8,7 @@ import * as SYNC from './sync.js';
 import * as I18N from './i18n.js';
 import {
     AREAS, TYPES, STAGES, UNIT_STATUS, PURPOSES, PAY_METHODS, TOUCH_TYPES,
-    typeLabel, stageLabel, parseQuery, filterUnits, norm,
+    typeLabel, stageLabel, parseQuery, chipsFor, filterUnits, norm,
     matchUnitsForClient, matchClientsForUnit, bandFor, scoreUnitForClient, BANDS
 } from './logic.js';
 
@@ -1539,14 +1539,7 @@ function refreshSearch() {
 }
 
 function rebuildChips(f) {
-    const chips = [];
-    if (f.type) chips.push({ k: 'type', label: typeLabel(f.type) });
-    if (f.area) chips.push({ k: 'area', label: f.area });
-    if (f.priceMin != null && f.priceMax != null) chips.push({ k: 'price', label: `من ${fmtMillions(f.priceMin)} لـ ${fmtMillions(f.priceMax)}` });
-    else if (f.priceMax != null) chips.push({ k: 'price', label: `لحد ${fmtMillions(f.priceMax)}` });
-    else if (f.priceMin != null) chips.push({ k: 'price', label: `فوق ${fmtMillions(f.priceMin)}` });
-    if (f.delivery) chips.push({ k: 'delivery', label: `مستلم ${f.delivery}` });
-    if (f.status) chips.push({ k: 'status', label: f.status });
+    const chips = chipsFor(f);
     f.understood = chips.length > 0;
     return chips;
 }
@@ -2240,6 +2233,7 @@ function onClick(e) {
         if (!f) return;
         const k = fix.dataset.fix;
         f[k] = fix.dataset.v;
+        if (k === 'area') f.areas = [fix.dataset.v];
         if (k === 'type' || k === 'area' || k === 'status') {
             f.chips = rebuildChips(f);
             closeSheet();
@@ -2411,7 +2405,7 @@ function clearChip(k) {
     const f = S.ui.searchF;
     if (!f) return;
     if (k === 'type') f.type = null;
-    if (k === 'area') f.area = null;
+    if (k === 'area') { f.area = null; f.areas = null; }
     if (k === 'status') f.status = null;
     if (k === 'delivery') f.delivery = null;
     if (k === 'price') { f.priceMin = null; f.priceMax = null; }
@@ -2813,7 +2807,7 @@ function openOfferCompose(clientId, p) {
     if (!c) return;
     S.ui.offer = { clientId, payload: p, text: offerText(c, p) };
     openSheet(`عرض لـ ${c.name}`, `
-      <p class="hint-line">${p.source === 'calc' ? '<span>الأرقام من الحاسبة.</span>' : `<span>الأرقام من وحدة</span> <span data-no-i18n>«${esc(p.unitName)}».</span>`} <span>عدّل النص لو حابب، وبعدين افتح واتساب.</span></p>
+      <p class="hint-line">${p.source === 'calc' ? '<span>الأرقام من الحاسبة.</span>' : `<span>الأرقام من وحدة</span> <bdi data-no-i18n>«${esc(p.unitName)}»</bdi>.`} <span>عدّل النص لو حابب، وبعدين افتح واتساب.</span></p>
       <textarea class="txt" id="offerBox" style="min-height:230px">${esc(S.ui.offer.text)}</textarea>
       <p class="err-line" id="offerErr" hidden></p>
       <div class="actions" style="margin:10px 0 0">
