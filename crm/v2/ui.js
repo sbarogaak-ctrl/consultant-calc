@@ -298,14 +298,13 @@ async function saveNewClient() {
     S = normalize(seed());
   }
   // روابط مباشرة: #t=clients أو #c=0 (ترتيب العميل)
-  const h = location.hash || '';
-  const m = h.match(/[#&]u=([^&]+)/);
-  if (m) { S.me = decodeURIComponent(m[1]); }
-  if (h.indexOf('#c=') === 0) {
-    const i = Number(h.slice(3));
-    if (S.clients[i]) VIEW.clientId = S.clients[i].id;
-  } else if (h.indexOf('#t=') === 0) {
-    VIEW.tab = h.slice(3);
+  const hp = new URLSearchParams((location.hash || '').replace(/^#/, ''));
+  if (hp.get('u')) S.me = hp.get('u');
+  if (hp.get('t')) VIEW.tab = hp.get('t');
+  const cq = hp.get('c');
+  if (cq != null) {
+    const cl = S.clients.find((x) => x.id === cq) || S.clients[Number(cq)];
+    if (cl) VIEW.clientId = cl.id;
   }
   render();
   try { await runEngine(); render(); } catch (e) {}
