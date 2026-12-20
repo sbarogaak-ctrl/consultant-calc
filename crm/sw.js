@@ -1,5 +1,5 @@
 /* المستشار CRM — service worker (scope: /crm/) */
-const CACHE = 'crm-v1-3';
+const CACHE = 'crm-v1-4';
 
 /* the shared calculation engine lives one level up, at the repo root,
    so the calculator and the CRM import the exact same file */
@@ -23,11 +23,6 @@ const ASSETS = [
     './icons/apple-touch-180.png',
     './icons/favicon-32.png',
     './icons/favicon.ico',
-    './icons/icon-512.png',
-    './icons/maskable-192.png',
-    './icons/maskable-512.png',
-    './icons/apple-touch-180.png',
-    './icons/favicon-32.png',
     './fonts/melange-grotesk-350.woff2',
     './fonts/melange-grotesk-400.woff2',
     './fonts/melange-grotesk-500.woff2',
@@ -47,8 +42,16 @@ const ASSETS = [
 self.addEventListener('install', (event) => {
     event.waitUntil((async () => {
         const cache = await caches.open(CACHE);
-        await cache.addAll(ASSETS);
+        /* one file at a time: a single missing asset must never stop the app
+           from installing, and Cache.addAll refuses a list with repeats */
+        const list = [...new Set(ASSETS)];
+        const missing = [];
+        for (const asset of list) {
+            try { await cache.add(new Request(asset, { cache: 'reload' })); }
+            catch (e) { missing.push(asset); }
+        }
         try { await cache.add(ENGINE); } catch (e) { /* engine also ships in the app bundle path */ }
+        if (missing.length) console.warn('[crm sw] could not cache: ' + missing.join(', '));
         await self.skipWaiting();
     })());
 });
