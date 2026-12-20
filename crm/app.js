@@ -186,13 +186,13 @@ function homeHTML() {
     <section class="card">
       <div class="card-head"><h2 class="card-title">متابعات النهاردة</h2><span class="card-hint">${dueShown.length} عميل</span></div>
       ${dueShown.length ? `<div class="list">${dueShown.map((c) => homeRow(c, today)).join('')}</div>`
-        : `<p class="hint-line">مفيش متابعة مستحقة النهاردة${q ? ' بالبحث ده' : ''}.</p>`}
+        : `<p class="hint-line">${S.data.clients.length ? `مفيش متابعة مستحقة النهاردة${q ? ' بالبحث ده' : ''}.` : 'مفيش عملاء لسه.'}</p>`}
     </section>
 
     <section class="card">
       <div class="card-head"><h2 class="card-title">بدون متابعة</h2><span class="card-hint">${noneShown.length} عميل</span></div>
       ${noneShown.length ? `<div class="list">${noneShown.map((c) => homeRow(c, today)).join('')}</div>`
-        : `<p class="hint-line">كل العملاء عندهم تاريخ متابعة.</p>`}
+        : `<p class="hint-line">${S.data.clients.length ? 'كل العملاء عندهم تاريخ متابعة.' : 'مفيش عملاء لسه — ابدأ بزرار «عميل جديد».'}</p>`}
     </section>
 
     <div class="actions">
@@ -903,7 +903,7 @@ function updateCalcOut() {
         ['المبلغ المقسط', money(R.financed) + ' ج.م'],
         ['عدد الأقساط', String(R.n)],
         ['إجمالي الأقساط', money(R.totalInstalments) + ' ج.م'],
-        ['الفايدة والزيادة', money(R.interestTotal) + ' ج.م'],
+        ...(R.interestTotal > 0 ? [['الفايدة والزيادة', money(R.interestTotal) + ' ج.م']] : []),
         ['إجمالي المدفوع', money(R.totalPaid) + ' ج.م'],
         ['المدفوع قبل التسليم', `${money(R.paidBeforeDelivery)} ج.م`]
     ].map(([k, v]) => `<div class="row"><span class="lab">${k}</span><span class="val money">${v}</span></div>`).join('');
