@@ -1,6 +1,7 @@
-const CACHE = 'calc-v12-2';
+const CACHE = 'calc-v13-0';
 const ASSETS = [
     "./index.html",
+    "./calc-engine.js",
     "./app-v12.js",
     "./app-v12.css",
     "./manifest.webmanifest",
@@ -58,7 +59,10 @@ self.addEventListener('fetch', (event) => {
     // The public lead calculator at /qest/ runs its own service worker and cache.
     // Leave those requests alone so a visit there never overwrites this app's offline copy.
     const scopePath = new URL(self.registration.scope).pathname;
+    // /qest/ (the public lead calculator) and /crm/ (the CRM) run their own service workers and caches.
+    // Leave their requests alone so a visit there never overwrites this app's offline copy, and vice versa.
     if (url.pathname.startsWith(scopePath + 'qest/')) return;
+    if (url.pathname.startsWith(scopePath + 'crm/')) return;
 
     if (request.mode === 'navigate') {
         event.respondWith((async () => {

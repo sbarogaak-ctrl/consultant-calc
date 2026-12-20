@@ -1,0 +1,1589 @@
+/* ============================================================
+   المستشار CRM — app shell, screens, wiring
+   vanilla JS · IndexedDB · offline PWA · RTL
+   ============================================================ */
+import * as DB from './db.js';
+import { planCalc, num, isoDate } from '../calc-engine.js';
+import {
+    AREAS, TYPES, STAGES, UNIT_STATUS, PURPOSES, PAY_METHODS, TOUCH_TYPES,
+    typeLabel, stageLabel, parseQuery, filterUnits,
+    matchUnitsForClient, matchClientsForUnit, bandFor, scoreUnitForClient, BANDS
+} from './logic.js';
+
+const $ = (s, r) => (r || document).querySelector(s);
+const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nf0 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+const money = (n) => (Number.isFinite(Number(n)) && Number(n) > 0 ? nf0.format(Math.round(Number(n))) : '—');
+const pad = (n) => String(n).padStart(2, '0');
+const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+
+const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const parseISO = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '')); return m ? new Date(+m[1], +m[2] - 1, +m[3], 12) : null; };
+const addDays = (iso, n) => { const d = parseISO(iso) || new Date(); d.setDate(d.getDate() + n); return isoDate(d); };
+const addMonthsISO = (iso, n) => { const d = parseISO(iso) || new Date(); d.setMonth(d.getMonth() + n); return isoDate(d); };
+const daysDiff = (a, b) => { const x = parseISO(a), y = parseISO(b); return x && y ? Math.round((x - y) / 86400000) : null; };
+const fmtDate = (iso) => { const d = parseISO(iso); return d ? `${d.getDate()} ${AR_MONTHS[d.getMonth()]} ${d.getFullYear()}` : '—'; };
+const fmtDateTime = (ts) => {
+    const d = new Date(Number(ts) || Date.now());
+    return `${d.getDate()} ${AR_MONTHS[d.getMonth()]} ${d.getFullYear()} — ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+const uid = (p) => p + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+/* ---------- state ---------- */
+const S = {
+    route: 'home',
+    data: { clients: [], units: [], activities: [] },
+    ui: {
+        q: '', stage: 'all',
+        unitQ: '', unitStatus: 'all',
+        matchMode: 'client', matchClientId: null, matchUnitId: null,
+        searchQ: '', searchF: null
+    },
+    calc: {
+        price: '', downMode: 'percent', down: '30', years: '5', freq: 'monthly',
+        useInterest: false, interestPct: '10', useEsc: false, escalationPct: '10', balloon: '0',
+        contractDate: todayISO(), firstDate: addMonthsISO(todayISO(), 1), deliveryDate: addMonthsISO(todayISO(), 18)
+    },
+    meta: { lastBackupAt: null, schema: DB.SCHEMA }
+};
+
+/* ---------- tiny ui bits ---------- */
+function toast(msg) {
+    const t = $('#toast');
+    if (!t) return;
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+function openSheet(title, bodyHtml) {
+    const host = $('#sheet-host');
+    host.innerHTML = `<div class="sheet-veil" data-act="closeSheet"></div>
+      <section class="sheet open" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+        <div class="sheet-grip"></div>
+        <div class="sheet-head"><h2 class="sheet-title">${esc(title)}</h2><button class="sheet-close" data-act="closeSheet" aria-label="إغلاق">×</button></div>
+        <div class="sheet-body">${bodyHtml}</div>
+      </section>`;
+    document.body.style.overflow = 'hidden';
+}
+function closeSheet() {
+    const host = $('#sheet-host');
+    host.innerHTML = '';
+    document.body.style.overflow = '';
+}
+
+function stageChip(id) {
+    const cls = id === 'closed' ? 'good' : id === 'reserved' ? 'ok' : id === 'lost' ? 'bad' : id === 'meeting' ? 'ok' : 'neutral';
+    return `<span class="chip ${cls}">${esc(stageLabel(id))}</span>`;
+}
+function statusChip(st) {
+    const cls = st === 'متاح' ? 'good' : st === 'محجوز' ? 'warn' : 'bad';
+    return `<span class="chip ${cls}">${esc(st || '—')}</span>`;
+}
+function bandChip(band) {
+    return `<span class="chip ${band.cls}">${esc(band.label)}</span>`;
+}
+
+/* ---------- derived lists (one source for both counter and list) ---------- */
+const dueClients = () => {
+    const t = todayISO();
+    return S.data.clients
+        .filter((c) => c.nextFollowUp && c.nextFollowUp <= t)
+        .sort((a, b) => (a.nextFollowUp < b.nextFollowUp ? -1 : a.nextFollowUp > b.nextFollowUp ? 1 : 0));
+};
+const noFollowClients = () => S.data.clients.filter((c) => !c.nextFollowUp);
+const reservedCount = () => S.data.units.filter((u) => u.status === 'محجوز' || u.status === 'مباع').length;
+
+/* ---------- header / tabbar ---------- */
+const ICON = {
+    home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/>',
+    clients: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 20c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/><path d="M16 8.2a2.8 2.8 0 0 1 0 5.4"/><path d="M17.5 15.2c2 .6 3 2.2 3 4.8"/>',
+    units: '<path d="M4 20V6l8-3 8 3v14"/><path d="M9 20v-5h6v5"/><path d="M8 9h2M14 9h2M8 12h2M14 12h2"/>',
+    match: '<path d="M4 8h11l-3-3"/><path d="M20 16H9l3 3"/>',
+    search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
+    calc: '<rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 7.5h7"/><path d="M8.5 12h1M12 12h1M15.5 12h.01M8.5 16h1M12 16h1M15.5 16h.01"/>'
+};
+const TABS = [
+    { r: 'home', t: 'الرئيسية', i: 'home' },
+    { r: 'clients', t: 'العملاء', i: 'clients' },
+    { r: 'units', t: 'الوحدات', i: 'units' },
+    { r: 'match', t: 'المطابقة', i: 'match' },
+    { r: 'search', t: 'البحث', i: 'search' },
+    { r: 'calc', t: 'الحاسبة', i: 'calc' }
+];
+
+function headerHTML() {
+    return `<header class="app-header">
+      <img class="app-logo" src="./icons/icon-192.png" alt="المستشار" width="32" height="32" />
+      <div class="app-brand">
+        <span class="app-title">المستشار CRM</span>
+        <span class="app-tag">عملاء · وحدات · متابعات</span>
+      </div>
+      <button class="icon-btn" data-act="openSettings" aria-label="الإعدادات">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2 2 2 0 1 1-4 0 1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 4.6 15a2 2 0 1 1 0-4 1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 11.5 4.6a2 2 0 1 1 4 0 1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9 2 2 0 1 1 0 4 1.7 1.7 0 0 0-1 .5Z"/></svg>
+      </button>
+    </header>`;
+}
+function tabbarHTML() {
+    return `<nav class="tabbar"><div class="tabbar-inner">${TABS.map((t) => `
+      <button class="tab" data-nav="${t.r}" ${S.route === t.r ? 'aria-current="page"' : ''}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">${ICON[t.i]}</svg><span>${t.t}</span>
+      </button>`).join('')}</div></nav>`;
+}
+
+/* ---------- router ---------- */
+function go(route) {
+    if (S.route === route) { render(); return; }
+    S.route = route;
+    window.scrollTo({ top: 0 });
+    render();
+}
+
+function render() {
+    const r = S.route;
+    let body = '';
+    if (r === 'home') body = homeHTML();
+    else if (r === 'clients') body = clientsHTML();
+    else if (r === 'units') body = unitsHTML();
+    else if (r === 'match') body = matchHTML();
+    else if (r === 'search') body = searchHTML();
+    else if (r === 'calc') body = calcHTML();
+    else body = homeHTML();
+    $('#app').innerHTML = headerHTML() + body + tabbarHTML();
+    if (r === 'calc') { bindCalcToggles(); updateCalcOut(); }
+}
+
+/* ---------- home ---------- */
+function homeHTML() {
+    const due = dueClients();
+    const none = noFollowClients();
+    const q = S.ui.q.trim();
+    const match = (c) => !q || String(c.name || '').includes(q) || String(c.phone || '').includes(q);
+    const dueShown = due.filter(match);
+    const noneShown = none.filter(match);
+    const today = todayISO();
+
+    return `
+    <div class="screen-head">
+      <h1 class="screen-title">الرئيسية</h1>
+      <p class="screen-sub">كل متابعة مستحقة، وكل عميل من غير تاريخ — في مكانه.</p>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><span class="k">عملاء</span><span class="v">${S.data.clients.length}</span></div>
+      <div class="stat gold"><span class="k">متابعات النهاردة</span><span class="v" data-out="dueCount">${due.length}</span></div>
+      <div class="stat"><span class="k">وحدات</span><span class="v">${S.data.units.length}</span></div>
+      <div class="stat"><span class="k">حجز وقفل</span><span class="v">${reservedCount()}</span></div>
+    </div>
+
+    <div class="search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+      <input id="homeSearch" type="search" placeholder="دوّر باسم عميل أو موبايل" value="${esc(S.ui.q)}" autocomplete="off" />
+    </div>
+
+    <section class="card">
+      <div class="card-head"><h2 class="card-title">متابعات النهاردة</h2><span class="card-hint">${dueShown.length} عميل</span></div>
+      ${dueShown.length ? `<div class="list">${dueShown.map((c) => homeRow(c, today)).join('')}</div>`
+        : `<p class="hint-line">مفيش متابعة مستحقة النهاردة${q ? ' بالبحث ده' : ''}.</p>`}
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2 class="card-title">بدون متابعة</h2><span class="card-hint">${noneShown.length} عميل</span></div>
+      ${noneShown.length ? `<div class="list">${noneShown.map((c) => homeRow(c, today)).join('')}</div>`
+        : `<p class="hint-line">كل العملاء عندهم تاريخ متابعة.</p>`}
+    </section>
+
+    <div class="actions">
+      <button class="btn primary" data-act="newClient">＋ عميل جديد</button>
+      <button class="btn ghost" data-act="allActivity">سجل النشاط</button>
+    </div>`;
+}
+
+function homeRow(c, today) {
+    const late = c.nextFollowUp ? daysDiff(today, c.nextFollowUp) : null;
+    const badge = c.nextFollowUp
+        ? (late > 0 ? `<span class="chip bad">متأخر ${late} يوم</span>` : `<span class="chip ok">النهاردة</span>`)
+        : `<span class="chip neutral">بدون متابعة</span>`;
+    return `<button class="li" data-act="openClient" data-id="${c.id}">
+      <span class="li-main">
+        <span class="li-top"><span class="li-name">${esc(c.name)}</span>${badge}</span>
+        <span class="li-sub">${esc(c.phone || 'من غير رقم')} · ${esc(c.nextFollowUp ? fmtDate(c.nextFollowUp) : 'مفيش تاريخ')}</span>
+      </span>
+      <span class="li-side">‹</span>
+    </button>`;
+}
+
+/* ---------- clients ---------- */
+function clientsHTML() {
+    const q = S.ui.q.trim();
+    const stage = S.ui.stage;
+    const rows = S.data.clients
+        .filter((c) => (stage === 'all' || c.stage === stage))
+        .filter((c) => !q || String(c.name || '').includes(q) || String(c.phone || '').includes(q) || (c.areas || []).some((a) => a.includes(q)))
+        .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar'));
+
+    return `
+    <div class="screen-head">
+      <h1 class="screen-title">العملاء</h1>
+      <p class="screen-sub">${S.data.clients.length} عميل · ${rows.length} ظاهرين</p>
+    </div>
+    <div class="search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+      <input id="clientSearch" type="search" placeholder="اسم، موبايل، أو منطقة" value="${esc(S.ui.q)}" autocomplete="off" />
+    </div>
+    <div class="filters">
+      <button class="f" data-stage="all" aria-pressed="${stage === 'all'}">الكل</button>
+      ${STAGES.map((s) => `<button class="f" data-stage="${s.id}" aria-pressed="${stage === s.id}">${s.label}</button>`).join('')}
+    </div>
+    ${rows.length ? `<section class="card"><div class="list">${rows.map(clientRow).join('')}</div></section>`
+        : `<div class="empty">مفيش عملاء بالفلتر ده.<br>ابدأ بزرار «عميل جديد» تحت.</div>`}
+    <button class="fab" data-act="newClient"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 5v14M5 12h14"/></svg>عميل جديد</button>`;
+}
+
+function clientRow(c) {
+    const budget = c.budgetFrom || c.budgetTo
+        ? `${c.budgetFrom ? money(c.budgetFrom) : '—'} – ${c.budgetTo ? money(c.budgetTo) : '—'}`
+        : 'ميزانية مفتوحة';
+    const areas = (c.areas || []).join(' · ') || 'من غير مناطق';
+    const due = c.nextFollowUp ? (daysDiff(todayISO(), c.nextFollowUp) > 0 ? `<span class="chip bad">متأخر</span>` : '') : `<span class="chip neutral">بدون متابعة</span>`;
+    const sent = c.lastOffer ? `<span class="chip ok">اتبعتله عرض</span>` : '';
+    return `<button class="li" data-act="openClient" data-id="${c.id}">
+      <span class="li-main">
+        <span class="li-top"><span class="li-name">${esc(c.name)}</span>${stageChip(c.stage)}${due}${sent}</span>
+        <span class="li-sub">${esc(c.phone || 'من غير رقم')} · ${esc(budget)} ج.م</span>
+        <span class="li-sub">${esc(areas)}</span>
+      </span>
+      <span class="li-side">‹</span>
+    </button>`;
+}
+
+const chipSelect = (name, options, selected, labelFn) => `
+    <div class="chips-row" data-multi="${name}">
+      ${options.map((o) => {
+        const v = typeof o === 'string' ? o : o.id;
+        const t = typeof o === 'string' ? o : o.label;
+        const on = (selected || []).includes(v);
+        return `<button type="button" class="chip btn ${on ? 'ok' : 'neutral'}" data-pick="${name}" data-v="${esc(v)}" aria-pressed="${on}">${esc(t)}</button>`;
+      }).join('')}
+    </div>`;
+
+function clientFormHTML(c) {
+    const isNew = !c.id;
+    return `
+    <div class="field">
+      <div class="field-top"><span class="field-label">الاسم</span></div>
+      <span class="input-wrap"><input class="num txt-ar" id="f_name" type="text" value="${esc(c.name || '')}" placeholder="اسم العميل" autocomplete="off"></span>
+    </div>
+    <div class="field">
+      <div class="field-top"><span class="field-label">الموبايل</span></div>
+      <span class="input-wrap"><input class="num" id="f_phone" type="tel" inputmode="tel" value="${esc(c.phone || '')}" placeholder="010xxxxxxxx" autocomplete="off"></span>
+    </div>
+    <div class="field-grid">
+      <div class="field"><div class="field-top"><span class="field-label">الميزانية من</span></div>
+        <span class="input-wrap"><input class="num" id="f_budgetFrom" type="text" inputmode="decimal" value="${esc(c.budgetFrom || '')}" placeholder="0"><span class="suffix">ج.م</span></span></div>
+      <div class="field"><div class="field-top"><span class="field-label">الميزانية إلى</span></div>
+        <span class="input-wrap"><input class="num" id="f_budgetTo" type="text" inputmode="decimal" value="${esc(c.budgetTo || '')}" placeholder="0"><span class="suffix">ج.م</span></span></div>
+    </div>
+    <div class="field">
+      <div class="field-top"><span class="field-label">المناطق</span></div>
+      ${chipSelect('areas', AREAS, c.areas)}
+    </div>
+    <div class="field">
+      <div class="field-top"><span class="field-label">النوع المطلوب</span></div>
+      ${chipSelect('types', TYPES, c.types)}
+    </div>
+    <div class="field">
+      <div class="field-top"><span class="field-label">الغرض</span></div>
+      <div class="seg">${PURPOSES.map((p) => `<button type="button" data-seg="purpose" data-v="${p}" aria-pressed="${(c.purpose || 'سكني') === p}">${p}</button>`).join('')}</div>
+    </div>
+    <div class="field">
+      <div class="field-top"><span class="field-label">طريقة الدفع</span></div>
+      <div class="seg">${PAY_METHODS.map((p) => `<button type="button" data-seg="payMethod" data-v="${p}" aria-pressed="${(c.payMethod || 'تقسيط') === p}">${p}</button>`).join('')}</div>
+    </div>
+    <div class="field-grid">
+      <div class="field"><div class="field-top"><span class="field-label">المرحلة</span></div>
+        <span class="input-wrap"><select class="sel" id="f_stage">${STAGES.map((s) => `<option value="${s.id}" ${(c.stage || 'new') === s.id ? 'selected' : ''}>${s.label}</option>`).join('')}</select></span></div>
+      <div class="field"><div class="field-top"><span class="field-label">متابعة في</span></div>
+        <span class="input-wrap"><input class="date" id="f_nextFollowUp" type="date" value="${esc(c.nextFollowUp || '')}"></span></div>
+    </div>
+    <div class="field"><div class="field-top"><span class="field-label">سنة الاستلام المطلوبة <span class="opt">اختياري</span></span></div>
+      <span class="input-wrap"><input class="num" id="f_deliveryBy" type="number" min="2024" max="2040" value="${esc(c.deliveryBy || '')}" placeholder="2027"></span></div>
+    <div class="field"><div class="field-top"><span class="field-label">ملاحظات</span></div>
+      <textarea class="txt" id="f_notes" placeholder="أي حاجة تخص العميل">${esc(c.notes || '')}</textarea></div>
+    <p class="err-line" id="formErr" hidden></p>
+    <div class="actions" style="margin:10px 0 0">
+      <button class="btn primary" data-act="saveClient" data-id="${c.id || ''}">${isNew ? 'أضف العميل' : 'احفظ التعديل'}</button>
+      <button class="btn ghost" data-act="closeSheet">إلغاء</button>
+    </div>
+    ${isNew ? '' : `<button class="btn danger block" style="margin-top:9px" data-act="deleteClient" data-id="${c.id}">امسح العميل</button>`}`;
+}
+
+function openClientForm(id) {
+    const c = id ? S.data.clients.find((x) => x.id === id) || {} : { stage: 'new', purpose: 'سكني', payMethod: 'تقسيط' };
+    openSheet(id ? 'تعديل عميل' : 'عميل جديد', clientFormHTML(c));
+    bindPicks();
+}
+
+function bindPicks() {
+    $$('[data-pick]').forEach((b) => {
+        b.addEventListener('click', () => {
+            const on = b.getAttribute('aria-pressed') === 'true';
+            b.setAttribute('aria-pressed', String(!on));
+            b.className = 'chip btn ' + (!on ? 'ok' : 'neutral');
+        });
+    });
+}
+
+function pickedValues(name) {
+    return $$(`[data-pick="${name}"]`).filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.v);
+}
+function segValue(name, fallback) {
+    const on = $(`[data-seg="${name}"][aria-pressed="true"]`);
+    return on ? on.dataset.v : fallback;
+}
+
+async function saveClient(id) {
+    const name = ($('#f_name') || {}).value || '';
+    const err = $('#formErr');
+    if (!name.trim()) { err.hidden = false; err.textContent = 'الاسم مطلوب.'; return; }
+    const obj = {
+        id: id || uid('cl'),
+        name: name.trim(),
+        phone: (($('#f_phone') || {}).value || '').trim(),
+        budgetFrom: num(($('#f_budgetFrom') || {}).value) || '',
+        budgetTo: num(($('#f_budgetTo') || {}).value) || '',
+        areas: pickedValues('areas'),
+        types: pickedValues('types'),
+        purpose: segValue('purpose', 'سكني'),
+        payMethod: segValue('payMethod', 'تقسيط'),
+        stage: ($('#f_stage') || {}).value || 'new',
+        nextFollowUp: ($('#f_nextFollowUp') || {}).value || '',
+        deliveryBy: num(($('#f_deliveryBy') || {}).value) || '',
+        notes: ($('#f_notes') || {}).value || '',
+        createdAt: (S.data.clients.find((x) => x.id === id) || {}).createdAt || Date.now(),
+        updatedAt: Date.now()
+    };
+    await DB.put('clients', obj);
+    const i = S.data.clients.findIndex((x) => x.id === obj.id);
+    if (i >= 0) S.data.clients[i] = obj; else S.data.clients.push(obj);
+    DB.scheduleSnapshot(S.data);
+    closeSheet();
+    render();
+    toast(id ? 'اتحفظ التعديل' : 'العميل اتضاف');
+}
+
+function clientDetailHTML(c) {
+    const acts = S.data.activities.filter((a) => a.clientId === c.id).sort((a, b) => b.ts - a.ts);
+    const budget = `${c.budgetFrom ? money(c.budgetFrom) : '—'} – ${c.budgetTo ? money(c.budgetTo) : '—'} ج.م`;
+    return `
+    <div class="rows">
+      <div class="row"><span class="lab">الموبايل</span><span class="val ltr">${esc(c.phone || '—')}</span></div>
+      <div class="row"><span class="lab">الميزانية</span><span class="val money">${budget}</span></div>
+      <div class="row"><span class="lab">المناطق</span><span class="val">${esc((c.areas || []).join(' · ') || '—')}</span></div>
+      <div class="row"><span class="lab">النوع</span><span class="val">${esc((c.types || []).map(typeLabel).join(' · ') || '—')}</span></div>
+      <div class="row"><span class="lab">الغرض</span><span class="val">${esc(c.purpose || '—')}</span></div>
+      <div class="row"><span class="lab">طريقة الدفع</span><span class="val">${esc(c.payMethod || '—')}</span></div>
+      <div class="row"><span class="lab">المرحلة</span><span class="val">${stageChip(c.stage)}</span></div>
+      <div class="row"><span class="lab">متابعة في</span><span class="val">${esc(c.nextFollowUp ? fmtDate(c.nextFollowUp) : 'بدون متابعة')}</span></div>
+      ${c.deliveryBy ? `<div class="row"><span class="lab">سنة الاستلام</span><span class="val">${esc(c.deliveryBy)}</span></div>` : ''}
+      ${c.notes ? `<div class="row"><span class="lab">ملاحظات</span><span class="val">${esc(c.notes)}</span></div>` : ''}
+      ${c.lastOffer ? `<div class="row"><span class="lab">آخر عرض اتبعت</span><span class="val">${esc(c.lastOffer.unitName)} · ${money(c.lastOffer.price)} ج.م</span></div>
+      <div class="row"><span class="lab">تاريخ العرض</span><span class="val">${esc(fmtDateTime(c.lastOffer.at))}</span></div>` : ''}
+    </div>
+    <div class="actions three" style="margin:12px 0 0">
+      <button class="btn ghost" data-act="waClient" data-id="${c.id}">واتساب</button>
+      <button class="btn ghost" data-act="callClient" data-id="${c.id}">اتصال</button>
+      <button class="btn ghost" data-act="msgClient" data-id="${c.id}">رسالة</button>
+      <button class="btn gold" data-act="calcClient" data-id="${c.id}">حاسبة</button>
+      <button class="btn ghost" data-act="matchClient" data-id="${c.id}">مطابقة</button>
+      <button class="btn ghost" data-act="editClient" data-id="${c.id}">تعديل</button>
+    </div>
+    <button class="btn primary block" style="margin-top:9px" data-act="offerClient" data-id="${c.id}">عرض للعميل — يتبعت واتساب</button>
+    <button class="btn ghost block" style="margin-top:8px" data-act="touchClient" data-id="${c.id}">تم التواصل النهاردة</button>
+
+    <div class="card-head" style="margin:16px 0 2px"><h3 class="card-title">سجل النشاط</h3><span class="card-hint">${acts.length} صف</span></div>
+    ${acts.length ? `<div class="list">${acts.map(activityRowHTML).join('')}</div>` : `<p class="hint-line">مفيش نشاط مسجل لسه.</p>`}`;
+}
+
+function openClient(id) {
+    const c = S.data.clients.find((x) => x.id === id);
+    if (!c) return;
+    openSheet(c.name, clientDetailHTML(c));
+}
+
+function activityRowHTML(a) {
+    const c = S.data.clients.find((x) => x.id === a.clientId);
+    return `<div class="li" style="cursor:default">
+      <span class="li-main">
+        <span class="li-top"><span class="chip ok plain">${esc(a.type || 'ملاحظة')}</span>${c ? `<span class="li-name">${esc(c.name)}</span>` : ''}</span>
+        <span class="li-sub">${esc(fmtDateTime(a.ts))}</span>
+        ${a.result ? `<span class="li-sub">النتيجة: ${esc(a.result)}</span>` : ''}
+        ${a.nextStep ? `<span class="li-sub">الخطوة الجاية: ${esc(a.nextStep)}</span>` : ''}
+      </span>
+    </div>`;
+}
+
+function openTouchForm(clientId) {
+    const c = S.data.clients.find((x) => x.id === clientId);
+    if (!c) return;
+    openSheet('تم التواصل النهاردة', `
+      <p class="hint-line">${esc(c.name)} · بيتسجل صف في سجل النشاط، والمتابعة بتتأجل ٣ أيام.</p>
+      <div class="field"><div class="field-top"><span class="field-label">نوع التواصل</span></div>
+        <div class="seg">${TOUCH_TYPES.map((t, i) => `<button type="button" data-seg="touchType" data-v="${t}" aria-pressed="${i === 0}">${t}</button>`).join('')}</div>
+      </div>
+      <div class="field"><div class="field-top"><span class="field-label">النتيجة</span></div>
+        <span class="input-wrap"><input class="num txt-ar" id="t_result" type="text" placeholder="مثال: طلب يشوف أمورادا" autocomplete="off"></span></div>
+      <div class="field"><div class="field-top"><span class="field-label">الخطوة الجاية</span></div>
+        <span class="input-wrap"><input class="num txt-ar" id="t_next" type="text" placeholder="مثال: أبعت ٣ وحدات" autocomplete="off"></span></div>
+      <div class="toggle-row"><span class="t-label">أجّل المتابعة ٣ أيام</span>
+        <button type="button" class="switch" id="t_postpone" role="switch" aria-checked="true" aria-label="أجّل المتابعة"></button></div>
+      <div class="actions" style="margin:10px 0 0">
+        <button class="btn primary" data-act="saveTouch" data-id="${clientId}">سجّل</button>
+        <button class="btn ghost" data-act="closeSheet">إلغاء</button>
+      </div>`);
+    bindPicks();
+    const sw = $('#t_postpone');
+    sw.addEventListener('click', () => sw.setAttribute('aria-checked', String(sw.getAttribute('aria-checked') !== 'true')));
+}
+
+async function saveTouch(clientId) {
+    const c = S.data.clients.find((x) => x.id === clientId);
+    if (!c) return;
+    const postpone = $('#t_postpone').getAttribute('aria-checked') === 'true';
+    const row = {
+        id: uid('ac'), clientId, type: segValue('touchType', 'واتساب'),
+        ts: Date.now(),
+        date: todayISO(),
+        result: (($('#t_result') || {}).value || '').trim(),
+        nextStep: (($('#t_next') || {}).value || '').trim()
+    };
+    await DB.put('activities', row);
+    S.data.activities.push(row);
+    if (postpone) {
+        c.nextFollowUp = addDays(todayISO(), 3);
+        if (c.stage === 'new') c.stage = 'contacted';
+        c.updatedAt = Date.now();
+        await DB.put('clients', c);
+    }
+    DB.scheduleSnapshot(S.data);
+    closeSheet();
+    render();
+    openClient(clientId);
+    toast(postpone ? 'اتسجل، والمتابعة اتأجلت ٣ أيام' : 'اتسجل في سجل النشاط');
+}
+
+function waNumber(phone) {
+    let d = String(phone || '').replace(/\D/g, '');
+    if (!d) return '';
+    if (d.startsWith('00')) d = d.slice(2);
+    if (d.startsWith('0')) d = '20' + d.slice(1);
+    return d;
+}
+
+function templateText(c) {
+    const areas = (c.areas || []).join(' أو ');
+    const types = (c.types || []).map(typeLabel).join(' أو ');
+    const budget = c.budgetTo ? `حوالي ${money(c.budgetTo)} جنيه` : '';
+    const lines = [`أهلاً ${c.name}، معاك محمود من The Consultant.`];
+    if (types || areas) lines.push(`شوفت إنك بتدور على ${types || 'وحدة'} في ${areas || 'منطقة تحبها'}${budget ? ' بميزانية ' + budget : ''}.`);
+    lines.push('عندي كام اختيار قريب من اللي طلبته، تحب أبعتلك التفاصيل والأسعار؟');
+    return lines.join('\n');
+}
+
+/* ---------- units ---------- */
+function unitsHTML() {
+    const q = S.ui.unitQ.trim();
+    const st = S.ui.unitStatus;
+    const rows = S.data.units
+        .filter((u) => st === 'all' || u.status === st)
+        .filter((u) => !q || [u.project, u.developer, u.area].some((v) => String(v || '').includes(q)))
+        .sort((a, b) => Number(a.price || 0) - Number(b.price || 0));
+
+    return `
+    <div class="screen-head">
+      <h1 class="screen-title">الوحدات</h1>
+      <p class="screen-sub">${S.data.units.length} وحدة · ${rows.length} ظاهرة</p>
+    </div>
+    <div class="search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+      <input id="unitSearch" type="search" placeholder="مشروع، مطور، أو منطقة" value="${esc(S.ui.unitQ)}" autocomplete="off" />
+    </div>
+    <div class="filters">
+      <button class="f" data-ustatus="all" aria-pressed="${st === 'all'}">الكل</button>
+      ${UNIT_STATUS.map((s) => `<button class="f" data-ustatus="${s}" aria-pressed="${st === s}">${s}</button>`).join('')}
+    </div>
+    ${rows.length ? `<section class="card"><div class="list">${rows.map(unitRow).join('')}</div></section>`
+        : `<div class="empty">مفيش وحدات بالفلتر ده.<br>ابدأ بزرار «وحدة جديدة» تحت.</div>`}
+    <button class="fab" data-act="newUnit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 5v14M5 12h14"/></svg>وحدة جديدة</button>`;
+}
+
+function unitRow(u) {
+    return `<button class="li" data-act="openUnit" data-id="${u.id}">
+      <span class="li-main">
+        <span class="li-top"><span class="li-name">${esc(u.project)}</span>${statusChip(u.status)}</span>
+        <span class="li-sub">${esc(u.developer || '—')} · ${esc(u.area || '—')} · ${esc(typeLabel(u.type))}</span>
+        <span class="li-sub">${esc(u.space || '—')} م² · مقدم ${esc(u.down || '—')}% · ${esc(u.years || '—')} سنة · تسليم ${esc(u.deliveryYear || '—')}</span>
+      </span>
+      <span class="li-end"><span class="li-num">${money(u.price)}</span><br><span class="li-sub">ج.م</span></span>
+    </button>`;
+}
+
+function unitFormHTML(u) {
+    const isNew = !u.id;
+    return `
+    <div class="field"><div class="field-top"><span class="field-label">المشروع</span></div>
+      <span class="input-wrap"><input class="num txt-ar" id="u_project" type="text" value="${esc(u.project || '')}" placeholder="اسم المشروع" autocomplete="off"></span></div>
+    <div class="field"><div class="field-top"><span class="field-label">المطور</span></div>
+      <span class="input-wrap"><input class="num txt-ar" id="u_developer" type="text" value="${esc(u.developer || '')}" placeholder="اسم المطور" autocomplete="off"></span></div>
+    <div class="field-grid">
+      <div class="field"><div class="field-top"><span class="field-label">المنطقة</span></div>
+        <span class="input-wrap"><select class="sel" id="u_area">${AREAS.map((a) => `<option value="${a}" ${u.area === a ? 'selected' : ''}>${a}</option>`).join('')}</select></span></div>
+      <div class="field"><div class="field-top"><span class="field-label">النوع</span></div>
+        <span class="input-wrap"><select class="sel" id="u_type">${TYPES.map((t) => `<option value="${t.id}" ${u.type === t.id ? 'selected' : ''}>${t.label}</option>`).join('')}</select></span></div>
+    </div>
+    <div class="field-grid">
+      <div class="field"><div class="field-top"><span class="field-label">المساحة</span></div>
+        <span class="input-wrap"><input class="num" id="u_space" type="number" min="0" value="${esc(u.space || '')}" placeholder="100"><span class="suffix">م²</span></span></div>
+      <div class="field"><div class="field-top"><span class="field-label">سنة التسليم</span></div>
+        <span class="input-wrap"><input class="num" id="u_deliveryYear" type="number" min="2024" max="2040" value="${esc(u.deliveryYear || '')}" placeholder="2027"></span></div>
+    </div>
+    <div class="field"><div class="field-top"><span class="field-label">السعر</span></div>
+      <span class="input-wrap"><input class="num" id="u_price" type="text" inputmode="decimal" value="${esc(u.price || '')}" placeholder="3,000,000"><span class="suffix">ج.م</span></span></div>
+    <div class="field"><div class="field-top"><span class="field-label">الأوفر برايس</span></div>
+      <span class="input-wrap"><input class="num" id="u_overPrice" type="text" inputmode="decimal" value="${esc(u.overPrice || '')}" placeholder="0"><span class="suffix">ج.م</span></span></div>
+    <div class="field-grid">
+      <div class="field"><div class="field-top"><span class="field-label">المقدم</span></div>
+        <span class="input-wrap"><input class="num" id="u_down" type="number" min="0" max="100" value="${esc(u.down || '')}" placeholder="10"><span class="suffix">%</span></span></div>
+      <div class="field"><div class="field-top"><span class="field-label">سنوات التقسيط</span></div>
+        <span class="input-wrap"><input class="num" id="u_years" type="number" min="0" max="20" value="${esc(u.years || '')}" placeholder="7"><span class="suffix">سنة</span></span></div>
+    </div>
+    <div class="field"><div class="field-top"><span class="field-label">الحالة</span></div>
+      <div class="seg">${UNIT_STATUS.map((s) => `<button type="button" data-seg="ustatus" data-v="${s}" aria-pressed="${(u.status || 'متاح') === s}">${s}</button>`).join('')}</div></div>
+    <div class="field"><div class="field-top"><span class="field-label">ملاحظات</span></div>
+      <textarea class="txt" id="u_notes" placeholder="تشطيب، دور، إطلالة…">${esc(u.notes || '')}</textarea></div>
+    <p class="err-line" id="uErr" hidden></p>
+    <div class="actions" style="margin:10px 0 0">
+      <button class="btn primary" data-act="saveUnit" data-id="${u.id || ''}">${isNew ? 'أضف الوحدة' : 'احفظ التعديل'}</button>
+      <button class="btn ghost" data-act="closeSheet">إلغاء</button>
+    </div>
+    ${isNew ? '' : `<button class="btn danger block" style="margin-top:9px" data-act="deleteUnit" data-id="${u.id}">امسح الوحدة</button>`}`;
+}
+
+function openUnitForm(id) {
+    const u = id ? S.data.units.find((x) => x.id === id) || {} : { status: 'متاح', area: AREAS[0], type: 'apartment' };
+    openSheet(id ? 'تعديل وحدة' : 'وحدة جديدة', unitFormHTML(u));
+    bindPicks();
+}
+
+async function saveUnit(id) {
+    const project = (($('#u_project') || {}).value || '').trim();
+    const err = $('#uErr');
+    if (!project) { err.hidden = false; err.textContent = 'اسم المشروع مطلوب.'; return; }
+    const obj = {
+        id: id || uid('un'),
+        project,
+        developer: (($('#u_developer') || {}).value || '').trim(),
+        area: ($('#u_area') || {}).value || AREAS[0],
+        type: ($('#u_type') || {}).value || 'apartment',
+        space: num(($('#u_space') || {}).value) || '',
+        price: num(($('#u_price') || {}).value) || '',
+        overPrice: num(($('#u_overPrice') || {}).value) || '',
+        down: num(($('#u_down') || {}).value) || '',
+        years: num(($('#u_years') || {}).value) || '',
+        deliveryYear: num(($('#u_deliveryYear') || {}).value) || '',
+        status: segValue('ustatus', 'متاح'),
+        notes: ($('#u_notes') || {}).value || '',
+        createdAt: (S.data.units.find((x) => x.id === id) || {}).createdAt || Date.now(),
+        updatedAt: Date.now()
+    };
+    await DB.put('units', obj);
+    const i = S.data.units.findIndex((x) => x.id === id);
+    if (i >= 0) S.data.units[i] = obj; else S.data.units.push(obj);
+    DB.scheduleSnapshot(S.data);
+    closeSheet();
+    render();
+    toast(id ? 'اتحفظ التعديل' : 'الوحدة اتضافت');
+}
+
+function unitDetailHTML(u) {
+    return `
+    <div class="rows">
+      <div class="row"><span class="lab">المشروع</span><span class="val">${esc(u.project)}</span></div>
+      <div class="row"><span class="lab">المطور</span><span class="val">${esc(u.developer || '—')}</span></div>
+      <div class="row"><span class="lab">المنطقة</span><span class="val">${esc(u.area || '—')}</span></div>
+      <div class="row"><span class="lab">النوع</span><span class="val">${esc(typeLabel(u.type))}</span></div>
+      <div class="row"><span class="lab">المساحة</span><span class="val">${esc(u.space || '—')} م²</span></div>
+      <div class="row"><span class="lab">السعر</span><span class="val money">${money(u.price)} ج.م</span></div>
+      <div class="row"><span class="lab">الأوفر برايس</span><span class="val money">${money(u.overPrice)} ج.م</span></div>
+      <div class="row"><span class="lab">المقدم</span><span class="val">${esc(u.down || '—')}%${u.down && u.price ? ` · ${money(Number(u.price) * Number(u.down) / 100)} ج.م` : ''}</span></div>
+      <div class="row"><span class="lab">التقسيط</span><span class="val">${esc(u.years || '—')} سنة</span></div>
+      <div class="row"><span class="lab">التسليم</span><span class="val">${esc(u.deliveryYear || '—')}</span></div>
+      <div class="row"><span class="lab">الحالة</span><span class="val">${statusChip(u.status)}</span></div>
+      ${u.notes ? `<div class="row"><span class="lab">ملاحظات</span><span class="val">${esc(u.notes)}</span></div>` : ''}
+    </div>
+    <div class="actions three" style="margin:12px 0 0">
+      <button class="btn gold" data-act="matchUnit" data-id="${u.id}">مطابقة عملاء</button>
+      <button class="btn ghost" data-act="calcUnit" data-id="${u.id}">حاسبة</button>
+      <button class="btn ghost" data-act="editUnit" data-id="${u.id}">تعديل</button>
+    </div>`;
+}
+
+function openUnit(id) {
+    const u = S.data.units.find((x) => x.id === id);
+    if (!u) return;
+    openSheet(u.project, unitDetailHTML(u));
+}
+
+/* ---------- matching ---------- */
+function matchHTML() {
+    const mode = S.ui.matchMode;
+    const clients = S.data.clients.slice().sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
+    const units = S.data.units.slice().sort((a, b) => String(a.project).localeCompare(String(b.project), 'ar'));
+
+    let picker = '';
+    let results = '';
+
+    if (mode === 'client') {
+        if (!S.ui.matchClientId && clients.length) S.ui.matchClientId = clients[0].id;
+        const c = S.data.clients.find((x) => x.id === S.ui.matchClientId);
+        picker = `<div class="field"><div class="field-top"><span class="field-label">العميل</span></div>
+          <span class="input-wrap"><select class="sel" id="matchClient">${clients.map((x) => `<option value="${x.id}" ${x.id === S.ui.matchClientId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></span></div>`;
+        if (!c) results = `<div class="empty">ضيف عميل الأول عشان تعمل مطابقة.</div>`;
+        else if (!S.data.units.length) results = `<div class="empty">ضيف وحدات الأول عشان تعمل مطابقة.</div>`;
+        else {
+            const list = matchUnitsForClient(c, S.data.units);
+            results = `<div class="list">${list.map((m) => matchUnitRow(m)).join('')}</div>`;
+        }
+    } else {
+        if (!S.ui.matchUnitId && units.length) S.ui.matchUnitId = units[0].id;
+        const u = S.data.units.find((x) => x.id === S.ui.matchUnitId);
+        picker = `<div class="field"><div class="field-top"><span class="field-label">الوحدة</span></div>
+          <span class="input-wrap"><select class="sel" id="matchUnit">${units.map((x) => `<option value="${x.id}" ${x.id === S.ui.matchUnitId ? 'selected' : ''}>${esc(x.project)} — ${esc(x.area)}</option>`).join('')}</select></span></div>`;
+        if (!u) results = `<div class="empty">ضيف وحدة الأول عشان تعمل مطابقة.</div>`;
+        else if (!S.data.clients.length) results = `<div class="empty">ضيف عملاء الأول عشان تعمل مطابقة.</div>`;
+        else {
+            const list = matchClientsForUnit(u, S.data.clients);
+            results = `<div class="list">${list.map((m) => matchClientRow(m)).join('')}</div>`;
+        }
+    }
+
+    return `
+    <div class="screen-head">
+      <h1 class="screen-title">المطابقة</h1>
+      <p class="screen-sub">من العميل للوحدات، ومن الوحدة للعملاء. الوحدة اللي في منطقة أو نوع مختلف بتاخد خصم واضح.</p>
+    </div>
+    <div style="margin:10px 16px 0">
+      <div class="seg">
+        <button data-match="client" aria-pressed="${mode === 'client'}">من العميل للوحدات</button>
+        <button data-match="unit" aria-pressed="${mode === 'unit'}">من الوحدة للعملاء</button>
+      </div>
+    </div>
+    <section class="card">${picker}${results}</section>
+    <p class="note">الترتيب بالأقرب لطلب العميل: المنطقة والنوع والميزانية والتسليم والحالة. «ابدأ بيه» بيطلع بس لما المنطقة والنوع يطابقوا.</p>`;
+}
+
+function matchUnitRow(m) {
+    const u = m.unit;
+    return `<button class="li" data-act="openUnit" data-id="${u.id}">
+      <span class="li-main">
+        <span class="li-top"><span class="li-name">${esc(u.project)}</span>${bandChip(m.band)}${statusChip(u.status)}</span>
+        <span class="li-sub">${esc(u.area)} · ${esc(typeLabel(u.type))} · ${esc(u.space || '—')} م² · تسليم ${esc(u.deliveryYear || '—')}</span>
+        <span class="li-sub">${money(u.price)} ج.م · مقدم ${esc(u.down || '—')}%</span>
+        ${m.reasons.length ? `<span class="chips-row" style="margin-top:5px">${m.reasons.map((r) => `<span class="chip ${r.k === 'status' ? 'bad' : 'warn'} plain">${esc(r.t)}</span>`).join('')}</span>` : ''}
+      </span>
+      <span class="li-end"><span class="li-num">${m.score}</span><br><span class="li-sub">نقطة</span></span>
+    </button>`;
+}
+
+function matchClientRow(m) {
+    const c = m.client;
+    return `<button class="li" data-act="openClient" data-id="${c.id}">
+      <span class="li-main">
+        <span class="li-top"><span class="li-name">${esc(c.name)}</span>${bandChip(m.band)}${stageChip(c.stage)}</span>
+        <span class="li-sub">${esc((c.areas || []).join(' · ') || 'من غير مناطق')} · ${esc((c.types || []).map(typeLabel).join(' · ') || 'من غير نوع')}</span>
+        <span class="li-sub">${c.budgetFrom ? money(c.budgetFrom) : '—'} – ${c.budgetTo ? money(c.budgetTo) : '—'} ج.م</span>
+        ${m.reasons.length ? `<span class="chips-row" style="margin-top:5px">${m.reasons.map((r) => `<span class="chip warn plain">${esc(r.t)}</span>`).join('')}</span>` : ''}
+      </span>
+      <span class="li-end"><span class="li-num">${m.score}</span><br><span class="li-sub">نقطة</span></span>
+    </button>`;
+}
+
+/* ---------- smart search ---------- */
+const EXAMPLES = [
+    'شقق التجمع تحت ٦ مليون مستلم ٢٠٢٧',
+    'شاليه العين السخنة تحت ٥ مليون',
+    'مكاتب العاصمة من ٣ لـ ٦ مليون',
+    'محلات تجاري متاح',
+    'فيلا المستقبل مستلم ٢٠٢٨'
+];
+
+function searchHTML() {
+    const f = S.ui.searchF;
+    let out = '';
+    if (!f) {
+        out = `<p class="hint-line">اكتب طلب العميل بالعربي زي ما هو بيقولك، وهاتلاقي الوحدات من بياناتك.</p>
+        <div class="chips-row" style="margin-top:8px">${EXAMPLES.map((e) => `<button class="chip neutral btn plain" data-example="${esc(e)}">${esc(e)}</button>`).join('')}</div>`;
+    } else if (!f.understood) {
+        out = `<div class="empty" style="margin:0"><strong>مش فاهم</strong><br>مش لاقي في الجملة نوع ولا منطقة ولا سعر ولا سنة استلام ولا حالة.<br>جرّب: «شقق التجمع تحت ٦ مليون».</div>`;
+    } else {
+        const rows = filterUnits(S.data.units, f).sort((a, b) => Number(a.price || 0) - Number(b.price || 0));
+        out = `<div class="card-head" style="margin-bottom:6px"><h2 class="card-title">فهمت</h2><span class="card-hint">اضغط على أي جزء تعدله</span></div>
+        <div class="chips-row">${f.chips.map((c) => `<button class="chip ok btn" data-act="fixChip" data-k="${c.k}">${esc(c.label)}</button>`).join('')}
+          <button class="chip neutral btn plain" data-act="resetSearch">مسح</button></div>
+        <div class="divider"></div>
+        <div class="card-head" style="margin-bottom:4px"><h2 class="card-title">النتيجة</h2><span class="card-hint">${rows.length} وحدة</span></div>
+        ${rows.length ? `<div class="list">${rows.map(unitRow).join('')}</div>` : `<p class="hint-line">مفيش وحدة في بياناتك تطابق اللي فهمته. عدّل جزء من فوق أو ضيف وحدات.</p>`}`;
+    }
+
+    return `
+    <div class="screen-head">
+      <h1 class="screen-title">البحث الذكي</h1>
+      <p class="screen-sub">بالعربي: النوع، المنطقة، السعر، سنة الاستلام، والحالة.</p>
+    </div>
+    <div class="search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+      <input id="smartQ" type="search" placeholder="شقق التجمع تحت ٦ مليون مستلم ٢٠٢٧" value="${esc(S.ui.searchQ)}" autocomplete="off" />
+    </div>
+    <div class="actions" style="margin:9px 16px 0">
+      <button class="btn primary wide" data-act="runSearch">ابحث</button>
+    </div>
+    <section class="card">${out}</section>`;
+}
+
+function openFix(k) {
+    const f = S.ui.searchF;
+    if (!f) return;
+    let body = '';
+    if (k === 'type') {
+        body = `<div class="chips-row">${TYPES.map((t) => `<button class="chip ${f.type === t.id ? 'ok' : 'neutral'} btn plain" data-fix="type" data-v="${t.id}">${t.label}</button>`).join('')}</div>`;
+    } else if (k === 'area') {
+        body = `<div class="chips-row">${AREAS.map((a) => `<button class="chip ${f.area === a ? 'ok' : 'neutral'} btn plain" data-fix="area" data-v="${a}">${a}</button>`).join('')}</div>`;
+    } else if (k === 'status') {
+        body = `<div class="chips-row">${UNIT_STATUS.map((s) => `<button class="chip ${f.status === s ? 'ok' : 'neutral'} btn plain" data-fix="status" data-v="${s}">${s}</button>`).join('')}</div>`;
+    } else if (k === 'price') {
+        body = `<div class="field-grid">
+          <div class="field"><div class="field-top"><span class="field-label">من</span></div>
+            <span class="input-wrap"><input class="num" id="fx_min" type="text" inputmode="decimal" value="${f.priceMin != null ? f.priceMin : ''}" placeholder="0"><span class="suffix">ج.م</span></span></div>
+          <div class="field"><div class="field-top"><span class="field-label">لحد</span></div>
+            <span class="input-wrap"><input class="num" id="fx_max" type="text" inputmode="decimal" value="${f.priceMax != null ? f.priceMax : ''}" placeholder="0"><span class="suffix">ج.م</span></span></div>
+        </div>
+        <button class="btn primary block" style="margin-top:8px" data-act="savePriceFix">احفظ السعر</button>`;
+    } else if (k === 'delivery') {
+        body = `<div class="field"><div class="field-top"><span class="field-label">مستلم في سنة</span></div>
+          <span class="input-wrap"><input class="num" id="fx_year" type="number" min="2024" max="2040" value="${f.delivery || ''}" placeholder="2027"></span></div>
+          <button class="btn primary block" style="margin-top:8px" data-act="saveDeliveryFix">احفظ</button>`;
+    }
+    body += `<div class="divider"></div><button class="btn ghost block" data-act="clearChip" data-k="${k}">شيل الجزء ده من البحث</button>`;
+    openSheet('تعديل: ' + (k === 'type' ? 'النوع' : k === 'area' ? 'المنطقة' : k === 'status' ? 'الحالة' : k === 'price' ? 'السعر' : 'الاستلام'), body);
+}
+
+function refreshSearch() {
+    const f = S.ui.searchF;
+    if (f) f.chips = rebuildChips(f);
+    render();
+}
+
+function rebuildChips(f) {
+    const chips = [];
+    if (f.type) chips.push({ k: 'type', label: typeLabel(f.type) });
+    if (f.area) chips.push({ k: 'area', label: f.area });
+    if (f.priceMin != null && f.priceMax != null) chips.push({ k: 'price', label: `من ${fmtMillions(f.priceMin)} لـ ${fmtMillions(f.priceMax)}` });
+    else if (f.priceMax != null) chips.push({ k: 'price', label: `لحد ${fmtMillions(f.priceMax)}` });
+    else if (f.priceMin != null) chips.push({ k: 'price', label: `فوق ${fmtMillions(f.priceMin)}` });
+    if (f.delivery) chips.push({ k: 'delivery', label: `مستلم ${f.delivery}` });
+    if (f.status) chips.push({ k: 'status', label: f.status });
+    f.understood = chips.length > 0;
+    return chips;
+}
+
+const fmtMillions = (n) => {
+    const m = Math.round((Number(n) / 1e6) * 100) / 100;
+    return `${m} مليون`;
+};
+
+/* ---------- calculator (same engine as المستشار) ---------- */
+function calcHTML() {
+    const c = S.calc;
+    return `
+    <div class="screen-head">
+      <h1 class="screen-title">الحاسبة</h1>
+      <p class="screen-sub">نفس محرك المستشار بالحرف. الأرقام بتتحسب وانت بتكتب.</p>
+    </div>
+
+    <section class="hero" id="calcHero">
+      <div class="hero-label">القسط الشهري</div>
+      <div class="hero-value"><span class="hero-num" id="calcInst">—</span><span class="hero-cur">ج.م</span></div>
+      <div class="hero-sub" id="calcSub">—</div>
+      <div class="hero-grid">
+        <div><dt>المقدم</dt><dd id="calcDown">—</dd></div>
+        <div><dt>إجمالي المدفوع</dt><dd id="calcTotal">—</dd></div>
+      </div>
+    </section>
+
+    <div class="actions">
+      <button class="btn gold" data-act="fillFromUnit">املا من وحدة</button>
+      <button class="btn ghost" data-act="offerFromCalc">اعمله عرض لعميل</button>
+    </div>
+
+    <section class="card">
+      <div class="card-head"><h2 class="card-title">الوحدة</h2><span class="card-hint">بالجنيه</span></div>
+      <div class="field"><div class="field-top"><span class="field-label">سعر الوحدة</span></div>
+        <span class="input-wrap"><input class="num" id="c_price" type="text" inputmode="decimal" value="${esc(c.price)}" placeholder="3,000,000"><span class="suffix">ج.م</span></span></div>
+      <div class="field"><div class="field-top"><span class="field-label">طريقة المقدم</span></div>
+        <div class="seg"><button type="button" data-seg="downMode" data-v="percent" aria-pressed="${c.downMode === 'percent'}">مقدم %</button><button type="button" data-seg="downMode" data-v="amount" aria-pressed="${c.downMode === 'amount'}">مقدم مبلغ</button></div></div>
+      <div class="field-grid">
+        <div class="field"><div class="field-top"><span class="field-label">${c.downMode === 'percent' ? 'نسبة المقدم' : 'مبلغ المقدم'}</span></div>
+          <span class="input-wrap"><input class="num" id="c_down" type="text" inputmode="decimal" value="${esc(c.down)}" placeholder="${c.downMode === 'percent' ? '30' : '900000'}"><span class="suffix">${c.downMode === 'percent' ? '%' : 'ج.م'}</span></span></div>
+        <div class="field"><div class="field-top"><span class="field-label">مدة التقسيط</span></div>
+          <span class="input-wrap"><input class="num" id="c_years" type="number" min="0" max="20" step="0.5" value="${esc(c.years)}" placeholder="5"><span class="suffix">سنة</span></span></div>
+      </div>
+      <div class="field"><div class="field-top"><span class="field-label">التكرار</span></div>
+        <div class="seg"><button type="button" data-seg="freq" data-v="monthly" aria-pressed="${c.freq === 'monthly'}">شهري</button><button type="button" data-seg="freq" data-v="quarterly" aria-pressed="${c.freq === 'quarterly'}">ربع سنوي</button></div></div>
+      <div class="field"><div class="field-top"><span class="field-label">دفعة التسليم <span class="opt">اختياري</span></span></div>
+        <span class="input-wrap"><input class="num" id="c_balloon" type="text" inputmode="decimal" value="${esc(c.balloon)}" placeholder="0"><span class="suffix">ج.م</span></span></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2 class="card-title">الفايدة والزيادة</h2><span class="card-hint">افتراضي: بدون</span></div>
+      <div class="toggle-row"><span class="t-label">فايدة على الرصيد</span>
+        <button type="button" class="switch" id="c_useInterest" role="switch" aria-checked="${!!c.useInterest}" aria-label="فايدة"></button></div>
+      <div class="field" id="c_intWrap" ${c.useInterest ? '' : 'hidden'}><div class="field-top"><span class="field-label">الفايدة السنوية</span></div>
+        <span class="input-wrap"><input class="num" id="c_int" type="number" min="0" max="40" step="0.5" value="${esc(c.interestPct)}" placeholder="10"><span class="suffix">%</span></span></div>
+      <div class="toggle-row"><span class="t-label">زيادة سنوية على القسط</span>
+        <button type="button" class="switch" id="c_useEsc" role="switch" aria-checked="${!!c.useEsc}" aria-label="زيادة سنوية"></button></div>
+      <div class="field" id="c_escWrap" ${c.useEsc ? '' : 'hidden'}><div class="field-top"><span class="field-label">نسبة الزيادة كل سنة</span></div>
+        <span class="input-wrap"><input class="num" id="c_esc" type="number" min="0" max="40" step="0.5" value="${esc(c.escalationPct)}" placeholder="10"><span class="suffix">%</span></span></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2 class="card-title">الأرقام</h2><span class="card-hint">كل رقم وازاي اتجاب</span></div>
+      <div class="rows" id="calcRows"></div>
+    </section>`;
+}
+
+function readCalcForm() {
+    const c = S.calc;
+    const g = (id) => { const el = $('#' + id); return el ? el.value : ''; };
+    c.price = g('c_price');
+    c.down = g('c_down');
+    c.years = g('c_years');
+    c.balloon = g('c_balloon');
+    c.interestPct = g('c_int');
+    c.escalationPct = g('c_esc');
+    return c;
+}
+
+function updateCalcOut() {
+    const c = readCalcForm();
+    const p = {
+        price: c.price, downMode: c.downMode, down: c.down, years: c.years, freq: c.freq,
+        useInterest: c.useInterest, interestPct: c.interestPct, useEsc: c.useEsc, escalationPct: c.escalationPct,
+        balloon: c.balloon, maintenancePct: '0', clubFee: '0', otherFees: '0',
+        contractDate: c.contractDate, firstDate: c.firstDate, deliveryDate: c.deliveryDate
+    };
+    const R = planCalc(p);
+    const inst = $('#calcInst');
+    if (!inst) return;
+    if (!R.ok) {
+        inst.textContent = '—';
+        $('#calcSub').textContent = R.errors[0] || 'كمّل الأرقام';
+        $('#calcDown').textContent = R.down ? money(R.down) : '—';
+        $('#calcTotal').textContent = '—';
+        $('#calcRows').innerHTML = '';
+        return;
+    }
+    inst.textContent = money(R.instalment);
+    $('#calcSub').textContent = `${c.freq === 'monthly' ? 'شهري' : 'ربع سنوي'} · ${R.n} قسط · آخر قسط ${money(R.lastInstalment)}`;
+    $('#calcDown').textContent = money(R.down);
+    $('#calcTotal').textContent = money(R.totalPaid);
+    $('#calcRows').innerHTML = [
+        ['المقدم', money(R.down) + ' ج.م'],
+        ['المبلغ المقسط', money(R.financed) + ' ج.م'],
+        ['عدد الأقساط', String(R.n)],
+        ['إجمالي الأقساط', money(R.totalInstalments) + ' ج.م'],
+        ['الفايدة والزيادة', money(R.interestTotal) + ' ج.م'],
+        ['إجمالي المدفوع', money(R.totalPaid) + ' ج.م'],
+        ['المدفوع قبل التسليم', `${money(R.paidBeforeDelivery)} ج.م`]
+    ].map(([k, v]) => `<div class="row"><span class="lab">${k}</span><span class="val money">${v}</span></div>`).join('');
+}
+
+function fillCalcFromUnit(unitId) {
+    const u = S.data.units.find((x) => x.id === unitId);
+    if (!u) return;
+    const c = S.calc;
+    c.price = String(u.price || '');
+    c.downMode = 'percent';
+    c.down = String(u.down || '30');
+    c.years = String(u.years || '5');
+    c.balloon = '0';
+    c.contractDate = todayISO();
+    c.firstDate = addMonthsISO(todayISO(), 1);
+    if (u.deliveryYear) c.deliveryDate = `${u.deliveryYear}-01-01`;
+    closeSheet();
+    S.route = 'calc';
+    render();
+    toast(`الحاسبة مليانة من ${u.project}`);
+}
+
+/* ---------- settings, export, import, backup ---------- */
+function settingsHTML() {
+    const b = S.meta.lastBackupAt ? fmtDateTime(S.meta.lastBackupAt) : 'لسه مفيش';
+    return `
+    <div class="rows">
+      <div class="row"><span class="lab">إصدار المخطط</span><span class="val">${DB.SCHEMA}</span></div>
+      <div class="row"><span class="lab">التخزين</span><span class="val">IndexedDB</span></div>
+      <div class="row"><span class="lab">العملاء</span><span class="val">${S.data.clients.length}</span></div>
+      <div class="row"><span class="lab">الوحدات</span><span class="val">${S.data.units.length}</span></div>
+      <div class="row"><span class="lab">سجل النشاط</span><span class="val">${S.data.activities.length}</span></div>
+      <div class="row"><span class="lab">آخر نسخة احتياطية</span><span class="val">${esc(b)}</span></div>
+    </div>
+    <div class="divider"></div>
+    <div class="actions" style="margin:0">
+      <button class="btn gold" data-act="exportJson">تصدير JSON</button>
+      <button class="btn ghost" data-act="exportCsv">تصدير CSV</button>
+      <button class="btn ghost" data-act="snapshotNow">نسخة احتياطية الآن</button>
+      <button class="btn ghost" data-act="openRestore">استرجاع نسخة</button>
+      <button class="btn ghost wide" data-act="pickImport">استيراد JSON</button>
+    </div>
+    <input type="file" id="importFile" accept="application/json,.json" hidden />
+    <div class="divider"></div>
+    <button class="btn danger block" data-act="openClear">امسح كل البيانات</button>
+    <p class="note">النسخة الاحتياطية بتتخزن محليًا مع كل تعديل، وآخر ${12} نسخة بتتحفظ.</p>`;
+}
+
+function openSettings() {
+    openSheet('الإعدادات والنسخة', settingsHTML());
+    const inp = $('#importFile');
+    if (inp) inp.addEventListener('change', onImportFile);
+}
+
+function download(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+function exportJson() {
+    const data = DB.buildExport(S.data);
+    download(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), `crm-backup-${todayISO()}.json`);
+    toast('اتنزل ملف JSON');
+}
+
+function csvCell(v) {
+    const s = String(v == null ? '' : v);
+    return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+function exportCsv() {
+    const head = ['الاسم', 'الموبايل', 'الميزانية من', 'الميزانية إلى', 'المناطق', 'النوع', 'الغرض', 'طريقة الدفع', 'المرحلة', 'تاريخ المتابعة', 'سنة الاستلام', 'ملاحظات'];
+    const rows = S.data.clients.map((c) => [
+        c.name, c.phone, c.budgetFrom, c.budgetTo, (c.areas || []).join(' / '),
+        (c.types || []).map(typeLabel).join(' / '), c.purpose, c.payMethod, stageLabel(c.stage),
+        c.nextFollowUp, c.deliveryBy, c.notes
+    ]);
+    const csv = '\uFEFF' + [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n');
+    download(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `crm-clients-${todayISO()}.csv`);
+    toast('اتنزل ملف CSV');
+}
+
+async function snapshotNow() {
+    await DB.snapshot(S.data);
+    S.meta.lastBackupAt = await DB.getMeta('lastBackupAt', null);
+    render();
+    toast('اتعملت نسخة احتياطية');
+}
+
+async function openRestore() {
+    const list = await DB.listBackups();
+    openSheet('استرجاع نسخة', list.length ? `
+      <p class="hint-line">اختار النسخة اللي ترجع لها. البيانات الحالية بتتستبدل باللي في النسخة.</p>
+      <div class="list">${list.map((b) => `<button class="li" data-act="restoreBackup" data-id="${b.id}">
+        <span class="li-main"><span class="li-top"><span class="li-name">${esc(fmtDateTime(b.at))}</span></span>
+        <span class="li-sub">${b.counts.clients} عميل · ${b.counts.units} وحدة · ${b.counts.activities} نشاط</span></span>
+        <span class="li-side">‹</span></button>`).join('')}</div>` : `<div class="empty" style="margin:0">مفيش نسخ احتياطية لسه.</div>`);
+}
+
+async function restoreBackup(id) {
+    const list = await DB.listBackups();
+    const b = list.find((x) => x.id === id);
+    if (!b) return;
+    await DB.replaceAll(b.data);
+    await loadData();
+    closeSheet();
+    render();
+    toast('اترجع النسخة');
+}
+
+function openClear() {
+    openSheet('مسح كل البيانات', `
+      <p class="hint-line">ده بيمسح كل العملاء والوحدات وسجل النشاط من الجهاز. النسخ الاحتياطية بتفضل موجودة وتقدر ترجع منها.</p>
+      <div class="toggle-row"><span class="t-label">أنا متأكد إن عايز أمسح</span>
+        <button type="button" class="switch" id="clearOk" role="switch" aria-checked="false" aria-label="تأكيد المسح"></button></div>
+      <button class="btn danger block" style="margin-top:10px" data-act="doClear" id="clearBtn" disabled>امسح دلوقتي</button>`);
+    const sw = $('#clearOk');
+    sw.addEventListener('click', () => {
+        const on = sw.getAttribute('aria-checked') !== 'true';
+        sw.setAttribute('aria-checked', String(on));
+        $('#clearBtn').disabled = !on;
+    });
+}
+
+async function doClear() {
+    await DB.snapshot(S.data);
+    await DB.clearAll();
+    S.data = { clients: [], units: [], activities: [] };
+    S.ui.matchClientId = null;
+    S.ui.matchUnitId = null;
+    S.ui.searchF = null;
+    closeSheet();
+    render();
+    toast('اتمسحت البيانات — النسخة الاحتياطية موجودة');
+}
+
+function pickImport() {
+    const inp = $('#importFile');
+    if (inp) inp.click();
+}
+
+function onImportFile(e) {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+        let obj;
+        try { obj = JSON.parse(String(reader.result)); } catch (err) { toast('الملف مش JSON صالح'); return; }
+        const errs = DB.validateBackup(obj);
+        if (errs.length) {
+            openSheet('الملف مرفوض', `<div class="empty" style="margin:0">${errs.slice(0, 5).map(esc).join('<br>')}</div>
+              <p class="note">البيانات الحالية زي ما هي، مفيش حاجة اتغيرت.</p>`);
+            return;
+        }
+        openSheet('استيراد نسخة', `
+          <p class="hint-line">الملف سليم: ${obj.clients.length} عميل · ${obj.units.length} وحدة · ${obj.activities.length} نشاط.</p>
+          <p class="hint-line">لو أكملت، البيانات الحالية بتتستبدل باللي في الملف.</p>
+          <button class="btn primary block" style="margin-top:10px" data-act="doImport" data-id="pending">استبدل بالملف</button>`);
+        S.ui.pendingImport = obj;
+    };
+    reader.readAsText(file);
+}
+
+async function doImport() {
+    const obj = S.ui.pendingImport;
+    if (!obj) return;
+    await DB.snapshot(S.data);
+    await DB.replaceAll(obj);
+    S.ui.pendingImport = null;
+    await loadData();
+    closeSheet();
+    render();
+    toast('تم الاستيراد');
+}
+
+/* ---------- events ---------- */
+function onClick(e) {
+    const nav = e.target.closest('[data-nav]');
+    if (nav) { go(nav.dataset.nav); return; }
+
+    const seg = e.target.closest('[data-seg]');
+    if (seg) {
+        const k = seg.dataset.seg;
+        if (k === 'downMode' || k === 'freq') {
+            S.calc[k] = seg.dataset.v;
+            render();
+            return;
+        }
+        $$(`[data-seg="${k}"]`).forEach((x) => x.setAttribute('aria-pressed', 'false'));
+        seg.setAttribute('aria-pressed', 'true');
+        return;
+    }
+
+    const stageBtn = e.target.closest('[data-stage]');
+    if (stageBtn) { S.ui.stage = stageBtn.dataset.stage; render(); return; }
+
+    const ustat = e.target.closest('[data-ustatus]');
+    if (ustat) { S.ui.unitStatus = ustat.dataset.ustatus; render(); return; }
+
+    const mm = e.target.closest('[data-match]');
+    if (mm) { S.ui.matchMode = mm.dataset.match; render(); return; }
+
+    const ex = e.target.closest('[data-example]');
+    if (ex) {
+        S.ui.searchQ = ex.dataset.example;
+        S.ui.searchF = parseQuery(S.ui.searchQ);
+        render();
+        return;
+    }
+
+    const fix = e.target.closest('[data-fix]');
+    if (fix) {
+        const f = S.ui.searchF;
+        if (!f) return;
+        const k = fix.dataset.fix;
+        f[k] = fix.dataset.v;
+        if (k === 'type' || k === 'area' || k === 'status') {
+            f.chips = rebuildChips(f);
+            closeSheet();
+            render();
+        }
+        return;
+    }
+
+    const act = e.target.closest('[data-act]');
+    if (!act) return;
+    const id = act.dataset.id;
+    switch (act.dataset.act) {
+        case 'closeSheet': closeSheet(); break;
+        case 'openSettings': openSettings(); break;
+        case 'newClient': openClientForm(null); break;
+        case 'editClient': openClientForm(id); break;
+        case 'saveClient': saveClient(id); break;
+        case 'deleteClient': confirmDeleteClient(id); break;
+        case 'reallyDeleteClient': reallyDeleteClient(id); break;
+        case 'openClient': openClient(id); break;
+        case 'touchClient': openTouchForm(id); break;
+        case 'offerClient': openOffer(id); break;
+        case 'offerPickUnit': offerPickUnit(id, act.dataset.unit); break;
+        case 'offerOpen': offerOpen(id); break;
+        case 'offerSent': offerSent(id); break;
+        case 'offerFromCalc': offerFromCalc(); break;
+        case 'offerFromCalcFor': openOfferCompose(id, payloadFromCalc()); break;
+        case 'offerPickClient': offerPickClient(id); break;
+        case 'saveTouch': saveTouch(id); break;
+        case 'newUnit': openUnitForm(null); break;
+        case 'editUnit': openUnitForm(id); break;
+        case 'saveUnit': saveUnit(id); break;
+        case 'deleteUnit': confirmDeleteUnit(id); break;
+        case 'reallyDeleteUnit': reallyDeleteUnit(id); break;
+        case 'openUnit': openUnit(id); break;
+        case 'allActivity': openAllActivity(); break;
+        case 'runSearch': runSearch(); break;
+        case 'fixChip': openFix(act.dataset.k); break;
+        case 'resetSearch': S.ui.searchF = null; S.ui.searchQ = ''; render(); break;
+        case 'savePriceFix': savePriceFix(); break;
+        case 'saveDeliveryFix': saveDeliveryFix(); break;
+        case 'clearChip': clearChip(act.dataset.k); break;
+        case 'fillFromUnit': openUnitPicker(); break;
+        case 'pickUnit': fillCalcFromUnit(id); break;
+        case 'calcUnit': fillCalcFromUnit(id); break;
+        case 'matchClient': S.ui.matchMode = 'client'; S.ui.matchClientId = id; closeSheet(); go('match'); break;
+        case 'matchUnit': S.ui.matchMode = 'unit'; S.ui.matchUnitId = id; closeSheet(); go('match'); break;
+        case 'calcClient': calcFromClient(id); break;
+        case 'waClient': waClient(id); break;
+        case 'callClient': callClient(id); break;
+        case 'msgClient': msgClient(id); break;
+        case 'copyMsg': copyMsg(); break;
+        case 'sendMsg': sendMsg(id); break;
+        case 'exportJson': exportJson(); break;
+        case 'exportCsv': exportCsv(); break;
+        case 'snapshotNow': snapshotNow(); break;
+        case 'openRestore': openRestore(); break;
+        case 'restoreBackup': restoreBackup(id); break;
+        case 'pickImport': pickImport(); break;
+        case 'doImport': doImport(); break;
+        case 'openClear': openClear(); break;
+        case 'doClear': doClear(); break;
+        default: break;
+    }
+}
+
+function onInput(e) {
+    const t = e.target;
+    if (t.id === 'homeSearch' || t.id === 'clientSearch') { S.ui.q = t.value; renderKeep(t.id); return; }
+    if (t.id === 'unitSearch') { S.ui.unitQ = t.value; renderKeep(t.id); return; }
+    if (t.id === 'smartQ') { S.ui.searchQ = t.value; return; }
+    if (['c_price', 'c_down', 'c_years', 'c_balloon', 'c_int', 'c_esc'].includes(t.id)) { updateCalcOut(); return; }
+}
+
+function bindCalcToggles() {
+    const wi = $('#c_useInterest');
+    if (wi) wi.addEventListener('click', () => {
+        S.calc.useInterest = wi.getAttribute('aria-checked') !== 'true';
+        wi.setAttribute('aria-checked', String(S.calc.useInterest));
+        $('#c_intWrap').hidden = !S.calc.useInterest;
+        updateCalcOut();
+    });
+    const we = $('#c_useEsc');
+    if (we) we.addEventListener('click', () => {
+        S.calc.useEsc = we.getAttribute('aria-checked') !== 'true';
+        we.setAttribute('aria-checked', String(S.calc.useEsc));
+        $('#c_escWrap').hidden = !S.calc.useEsc;
+        updateCalcOut();
+    });
+}
+
+function onChange(e) {
+    const t = e.target;
+    if (t.id === 'matchClient') { S.ui.matchClientId = t.value; render(); return; }
+    if (t.id === 'matchUnit') { S.ui.matchUnitId = t.value; render(); return; }
+}
+
+function renderKeep(id) {
+    const val = ($('#' + id) || {}).value || '';
+    render();
+    const el = $('#' + id);
+    if (el) { el.value = val; el.focus(); el.setSelectionRange(val.length, val.length); }
+}
+
+function runSearch() {
+    const q = ($('#smartQ') || {}).value || '';
+    S.ui.searchQ = q;
+    S.ui.searchF = parseQuery(q);
+    render();
+}
+
+function savePriceFix() {
+    const f = S.ui.searchF;
+    if (!f) return;
+    f.priceMin = num(($('#fx_min') || {}).value) || null;
+    f.priceMax = num(($('#fx_max') || {}).value) || null;
+    f.chips = rebuildChips(f);
+    closeSheet();
+    render();
+}
+
+function saveDeliveryFix() {
+    const f = S.ui.searchF;
+    if (!f) return;
+    f.delivery = num(($('#fx_year') || {}).value) || null;
+    f.chips = rebuildChips(f);
+    closeSheet();
+    render();
+}
+
+function clearChip(k) {
+    const f = S.ui.searchF;
+    if (!f) return;
+    if (k === 'type') f.type = null;
+    if (k === 'area') f.area = null;
+    if (k === 'status') f.status = null;
+    if (k === 'delivery') f.delivery = null;
+    if (k === 'price') { f.priceMin = null; f.priceMax = null; }
+    f.chips = rebuildChips(f);
+    closeSheet();
+    render();
+}
+
+function openUnitPicker() {
+    openSheet('املا من وحدة', S.data.units.length ? `<div class="list">${S.data.units.map((u) => `
+      <button class="li" data-act="pickUnit" data-id="${u.id}">
+        <span class="li-main"><span class="li-top"><span class="li-name">${esc(u.project)}</span>${statusChip(u.status)}</span>
+        <span class="li-sub">${esc(u.area)} · ${esc(typeLabel(u.type))} · ${money(u.price)} ج.م</span></span>
+        <span class="li-side">‹</span></button>`).join('')}</div>` : `<div class="empty" style="margin:0">مفيش وحدات لسه.</div>`);
+}
+
+function calcFromClient(id) {
+    const c = S.data.clients.find((x) => x.id === id);
+    if (!c) return;
+    if (c.budgetTo) S.calc.price = String(c.budgetTo);
+    closeSheet();
+    go('calc');
+    toast('الحاسبة مليانة من ميزانية العميل');
+}
+
+function openAllActivity() {
+    const acts = S.data.activities.slice().sort((a, b) => b.ts - a.ts);
+    openSheet('سجل النشاط', acts.length ? `<div class="list">${acts.map(activityRowHTML).join('')}</div>`
+        : `<div class="empty" style="margin:0">مفيش نشاط مسجل لسه.</div>`);
+}
+
+function waClient(id) {
+    const c = S.data.clients.find((x) => x.id === id);
+    if (!c) return;
+    const n = waNumber(c.phone);
+    if (!n) { toast('مفيش رقم للعميل ده'); return; }
+    window.open(`https://wa.me/${n}?text=${encodeURIComponent(templateText(c))}`, '_blank', 'noopener');
+}
+
+function callClient(id) {
+    const c = S.data.clients.find((x) => x.id === id);
+    if (!c || !c.phone) { toast('مفيش رقم للعميل ده'); return; }
+    window.location.href = 'tel:' + String(c.phone).replace(/\s/g, '');
+}
+
+function msgClient(id) {
+    const c = S.data.clients.find((x) => x.id === id);
+    if (!c) return;
+    openSheet('قالب رسالة', `
+      <p class="hint-line">عدّل الرسالة زي ما تحب، وبعدين انسخها أو ابعتها واتساب.</p>
+      <textarea class="txt" id="msgBox" style="min-height:150px">${esc(templateText(c))}</textarea>
+      <div class="actions" style="margin:10px 0 0">
+        <button class="btn ghost" data-act="copyMsg">انسخ</button>
+        <button class="btn primary" data-act="sendMsg" data-id="${c.id}">ابعتها واتساب</button>
+      </div>`);
+}
+
+async function copyMsg() {
+    const box = $('#msgBox');
+    if (!box) return;
+    try {
+        await navigator.clipboard.writeText(box.value);
+        toast('اتنسخت');
+    } catch (err) {
+        box.select();
+        toast('اختار النص وانسخه');
+    }
+}
+
+function sendMsg(id) {
+    const box = $('#msgBox');
+    const c = S.data.clients.find((x) => x.id === id);
+    if (!box || !c) return;
+    const n = waNumber(c.phone);
+    if (!n) { toast('مفيش رقم للعميل ده'); return; }
+    window.open(`https://wa.me/${n}?text=${encodeURIComponent(box.value)}`, '_blank', 'noopener');
+}
+
+function confirmDeleteClient(id) {
+    const c = S.data.clients.find((x) => x.id === id);
+    if (!c) return;
+    openSheet('مسح العميل', `
+      <p class="hint-line">هتمسح «${esc(c.name)}» وكل نشاطه. مش هينفع ترجع إلا من نسخة احتياطية.</p>
+      <button class="btn danger block" style="margin-top:10px" data-act="reallyDeleteClient" data-id="${id}">امسح</button>
+      <button class="btn ghost block" style="margin-top:8px" data-act="closeSheet">إلغاء</button>`);
+}
+
+function confirmDeleteUnit(id) {
+    const u = S.data.units.find((x) => x.id === id);
+    if (!u) return;
+    openSheet('مسح الوحدة', `
+      <p class="hint-line">هتمسح «${esc(u.project)}» من الوحدات.</p>
+      <button class="btn danger block" style="margin-top:10px" data-act="reallyDeleteUnit" data-id="${id}">امسح</button>
+      <button class="btn ghost block" style="margin-top:8px" data-act="closeSheet">إلغاء</button>`);
+}
+
+async function reallyDeleteClient(id) {
+    await DB.remove('clients', id);
+    const acts = S.data.activities.filter((a) => a.clientId === id);
+    for (const a of acts) await DB.remove('activities', a.id);
+    S.data.clients = S.data.clients.filter((x) => x.id !== id);
+    S.data.activities = S.data.activities.filter((a) => a.clientId !== id);
+    if (S.ui.matchClientId === id) S.ui.matchClientId = null;
+    DB.scheduleSnapshot(S.data);
+    closeSheet();
+    render();
+    toast('العميل اتمسح');
+}
+
+async function reallyDeleteUnit(id) {
+    await DB.remove('units', id);
+    S.data.units = S.data.units.filter((x) => x.id !== id);
+    if (S.ui.matchUnitId === id) S.ui.matchUnitId = null;
+    DB.scheduleSnapshot(S.data);
+    closeSheet();
+    render();
+    toast('الوحدة اتمسحت');
+}
+
+/* ---------- boot ---------- */
+async function loadData() {
+    const [clients, units, activities] = await Promise.all([
+        DB.getAll('clients'), DB.getAll('units'), DB.getAll('activities')
+    ]);
+    S.data = { clients, units, activities };
+    S.meta.lastBackupAt = await DB.getMeta('lastBackupAt', null);
+}
+
+async function init() {
+    try {
+        await DB.openDB();
+        await DB.setMeta('schema', DB.SCHEMA);
+        await loadData();
+    } catch (err) {
+        $('#app').innerHTML = `<div class="empty" style="margin-top:40px">مش قادر أفتح التخزين على الجهاز.<br>${esc(err && err.message)}</div>`;
+        return;
+    }
+    render();
+    document.addEventListener('click', onClick);
+    document.addEventListener('input', onInput);
+    document.addEventListener('change', onChange);
+    // expose a tiny read-only hook for the automated checks
+    window.__crm = { state: S, DB };
+}
+
+/* the service worker must be registered even if the app boots after the load event */
+function registerSW() {
+    if (!('serviceWorker' in navigator)) return;
+    const go = () => navigator.serviceWorker.register('./sw.js').catch(() => {});
+    if (document.readyState === 'complete') go();
+    else window.addEventListener('load', go, { once: true });
+}
+
+registerSW();
+init();
+
+/* ---------- offers: a ready WhatsApp quote straight from the client card ---------- */
+function intlPhone(phone) {
+    let d = String(phone || '').replace(/\D/g, '');
+    if (!d) return '';
+    if (d.startsWith('00')) d = d.slice(2);
+    if (d.startsWith('0')) d = '20' + d.slice(1);
+    return d;
+}
+
+function planFromUnit(u) {
+    const price = Number(u.price) || 0;
+    const years = Number(u.years) || 0;
+    const downPct = Number(u.down) || 0;
+    const out = { price, years, downPct, downAmount: price > 0 ? Math.round(price * downPct / 100) : 0, instalment: 0 };
+    if (price > 0 && years > 0) {
+        const R = planCalc({
+            price: String(price), downMode: 'percent', down: String(downPct), years: String(years), freq: 'monthly',
+            useInterest: false, useEsc: false, interestPct: '0', escalationPct: '0', balloon: '0',
+            maintenancePct: '', clubFee: '0', otherFees: '0',
+            contractDate: todayISO(), firstDate: addMonthsISO(todayISO(), 1),
+            deliveryDate: u.deliveryYear ? `${u.deliveryYear}-01-01` : addMonthsISO(todayISO(), 18)
+        });
+        if (R.ok) out.instalment = R.instalment;
+    }
+    return out;
+}
+
+function payloadFromUnit(u) {
+    const p = planFromUnit(u);
+    return {
+        source: 'unit', unitId: u.id, unitName: u.project, project: u.project,
+        area: u.area || '', typeLabel: u.type ? typeLabel(u.type) : '', space: u.space || '',
+        price: p.price, overPrice: Number(u.overPrice) || 0, downPct: p.downPct, downAmount: p.downAmount,
+        years: p.years, instalment: p.instalment, deliveryYear: Number(u.deliveryYear) || 0
+    };
+}
+
+function payloadFromCalc() {
+    const c = S.calc;
+    const R = planCalc({
+        price: c.price, downMode: c.downMode, down: c.down, years: c.years, freq: c.freq,
+        useInterest: c.useInterest, interestPct: c.interestPct, useEsc: c.useEsc, escalationPct: c.escalationPct,
+        balloon: c.balloon, maintenancePct: '0', clubFee: '0', otherFees: '0',
+        contractDate: c.contractDate, firstDate: c.firstDate, deliveryDate: c.deliveryDate
+    });
+    const deliveryYear = (() => { const m = /^(\d{4})/.exec(String(c.deliveryDate || '')); return m ? Number(m[1]) : 0; })();
+    return {
+        source: 'calc', unitId: '', unitName: 'عرض من الحاسبة', project: '', area: '', typeLabel: '', space: '',
+        price: R.ok ? R.price : (num(c.price) || 0),
+        overPrice: 0,
+        downPct: R.ok ? Math.round(R.downPct * 1000) / 10 : 0,
+        downAmount: R.ok ? R.down : 0,
+        years: R.ok ? Math.round(R.years * 10) / 10 : 0,
+        instalment: R.ok ? R.instalment : 0,
+        deliveryYear
+    };
+}
+
+/* every number in this text comes from the unit record or the calculator — nothing is typed in */
+function offerText(client, p) {
+    const L = [];
+    L.push(`أهلاً ${client.name}،`);
+    L.push('معاك محمود من The Consultant.');
+    L.push('دي تفاصيل الوحدة اللي كلمتك عنها:');
+    if (p.project) L.push(`• المشروع: ${p.project}`);
+    if (p.area) L.push(`• المنطقة: ${p.area}`);
+    if (p.typeLabel) L.push(`• النوع: ${p.typeLabel}${p.space ? ` — ${p.space} م²` : ''}`);
+    else if (p.space) L.push(`• المساحة: ${p.space} م²`);
+    L.push(p.price > 0 ? `• السعر: ${money(p.price)} جنيه` : '• السعر: عند التواصل');
+    if (p.overPrice > 0) L.push(`• الأوفر برايس: ${money(p.overPrice)} جنيه`);
+    if (p.downAmount > 0) L.push(`• المقدم: ${p.downPct > 0 ? p.downPct + '% ' : ''}(${money(p.downAmount)} جنيه)`);
+    if (p.instalment > 0 && p.years > 0) L.push(`• القسط: ${money(p.instalment)} جنيه شهريًا على ${p.years} سنة`);
+    if (p.deliveryYear) L.push(`• التسليم: ${p.deliveryYear}`);
+    L.push('');
+    L.push('لو حابب نرتب معاينة أو نظبط خطة السداد، قولي وأنا جاهز.');
+    return L.join('\n');
+}
+
+function openOffer(clientId) {
+    const c = S.data.clients.find((x) => x.id === clientId);
+    if (!c) return;
+    const units = S.data.units.slice().sort((a, b) => String(a.project).localeCompare(String(b.project), 'ar'));
+    openSheet(`عرض لـ ${c.name}`, `
+      <p class="hint-line">اختار وحدة مسجلة، أو ابعت العرض اللي في الحاسبة.</p>
+      <button class="btn gold block" style="margin-bottom:6px" data-act="offerFromCalcFor" data-id="${clientId}">من الحاسبة</button>
+      ${units.length ? `<div class="list">${units.map((u) => `
+        <button class="li" data-act="offerPickUnit" data-id="${clientId}" data-unit="${u.id}">
+          <span class="li-main"><span class="li-top"><span class="li-name">${esc(u.project)}</span>${statusChip(u.status)}</span>
+          <span class="li-sub">${esc(u.area || '—')} · ${esc(typeLabel(u.type))} · ${money(u.price)} ج.م</span></span>
+          <span class="li-side">‹</span></button>`).join('')}</div>`
+        : `<div class="empty" style="margin:0">مفيش وحدات مسجلة. استخدم الحاسبة أو ضيف وحدة.</div>`}
+      <p class="note">أي رقم في الرسالة جاي من الوحدة أو الحاسبة. لو السعر ناقص، الرسالة بتقول «السعر عند التواصل».</p>`);
+}
+
+function offerPickUnit(clientId, unitId) {
+    const u = S.data.units.find((x) => x.id === unitId);
+    if (!u) return;
+    openOfferCompose(clientId, payloadFromUnit(u));
+}
+
+function offerFromCalc() {
+    const clients = S.data.clients.slice().sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
+    if (!clients.length) { toast('مفيش عملاء لسه'); return; }
+    openSheet('اعمله عرض لمين؟', `<div class="list">${clients.map((c) => `
+      <button class="li" data-act="offerPickClient" data-id="${c.id}">
+        <span class="li-main"><span class="li-top"><span class="li-name">${esc(c.name)}</span></span>
+        <span class="li-sub">${esc(c.phone || 'من غير رقم')}</span></span>
+        <span class="li-side">‹</span></button>`).join('')}</div>`);
+}
+
+function offerPickClient(clientId) {
+    openOfferCompose(clientId, payloadFromCalc());
+}
+
+function openOfferCompose(clientId, p) {
+    const c = S.data.clients.find((x) => x.id === clientId);
+    if (!c) return;
+    S.ui.offer = { clientId, payload: p, text: offerText(c, p) };
+    openSheet(`عرض لـ ${c.name}`, `
+      <p class="hint-line">${p.source === 'calc' ? 'الأرقام من الحاسبة.' : `الأرقام من وحدة «${esc(p.unitName)}».`} عدّل النص لو حابب، وبعدين افتح واتساب.</p>
+      <textarea class="txt" id="offerBox" style="min-height:230px">${esc(S.ui.offer.text)}</textarea>
+      <p class="err-line" id="offerErr" hidden></p>
+      <div class="actions" style="margin:10px 0 0">
+        <button class="btn primary" data-act="offerOpen" data-id="${clientId}">افتح واتساب</button>
+        <button class="btn gold" data-act="offerSent" data-id="${clientId}">اتبعت</button>
+      </div>
+      <button class="btn ghost block" style="margin-top:8px" data-act="offerClient" data-id="${clientId}">اختار وحدة تانية</button>`);
+}
+
+function offerOpen(clientId) {
+    const c = S.data.clients.find((x) => x.id === clientId);
+    const box = $('#offerBox');
+    if (!c || !box) return;
+    const n = intlPhone(c.phone);
+    if (!n) {
+        const err = $('#offerErr');
+        if (err) { err.hidden = false; err.textContent = 'مفيش رقم للعميل ده — ضيفه من تعديل العميل.'; }
+        return;
+    }
+    if (S.ui.offer) S.ui.offer.text = box.value;
+    window.open(`https://wa.me/${n}?text=${encodeURIComponent(box.value)}`, '_blank', 'noopener');
+    toast('اتفتح واتساب — اضغط «اتبعت» لو الرسالة مشيت');
+}
+
+async function offerSent(clientId) {
+    const c = S.data.clients.find((x) => x.id === clientId);
+    const box = $('#offerBox');
+    if (!c) return;
+    const p = (S.ui.offer && S.ui.offer.payload) || {};
+    const ts = Date.now();
+    const row = {
+        id: uid('ac'), clientId, type: 'عرض', ts, date: todayISO(),
+        result: `${p.unitName || 'عرض'} · ${p.price > 0 ? money(p.price) + ' ج.م' : 'سعر عند التواصل'}`,
+        nextStep: '', unitId: p.unitId || '', price: p.price || 0,
+        text: box ? box.value : (S.ui.offer ? S.ui.offer.text : '')
+    };
+    await DB.put('activities', row);
+    S.data.activities.push(row);
+    c.lastOffer = { at: ts, unitName: p.unitName || 'عرض', price: p.price || 0, unitId: p.unitId || '' };
+    if (c.stage === 'new') c.stage = 'contacted';
+    c.updatedAt = ts;
+    await DB.put('clients', c);
+    DB.scheduleSnapshot(S.data);
+    S.ui.offer = null;
+    closeSheet();
+    render();
+    openClient(clientId);
+    toast('اتسجل إنك بعتله عرض');
+}
