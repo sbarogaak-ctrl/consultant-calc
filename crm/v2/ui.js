@@ -277,9 +277,68 @@ async function saveNewClient() {
   S.clients.push(c);
   if (c.campaign && S.campaigns.indexOf(c.campaign) < 0) S.campaigns.push(c.campaign);
   if (c.owner === '' && S.users.length) await autoAssign(c);
+  queueOp('client.create', {
+    id: c.id, name: c.name, mobile: c.phone, area: c.area,
+    budget_min: c.budgetFrom, budget_max: c.budgetTo, campaign: c.campaign,
+    stage: c.stage, owner: c.owner || (me() && me().name), team: (me() && me().team)
+  });
   await persist('addClient');
   closeSheet();
   openClient(c.id);
+}
+
+/* ---------- شاشة الدخول ---------- */
+function renderLogin(err) {
+  document.getElementById('tabbar').style.display = 'none';
+  document.getElementById('app').innerHTML =
+    '<div class="login">' +
+      '<div class="lg-t">المستشار CRM</div>' +
+      '<div class="lg-s">ادخل باسمك والباسورد</div>' +
+      '<div class="field"><label>الاسم</label><input id="lg_u" autocomplete="username" placeholder="اسمك زي ما هو في الشيت"/></div>' +
+      '<div class="field"><label>الباسورد (٦ أرقام على الأقل)</label><input id="lg_p" type="password" inputmode="numeric" autocomplete="current-password"/></div>' +
+      '<div class="field" id="lg_inv_wrap" style="display:none"><label>كود الإعداد (أول مرة بس)</label><input id="lg_i" inputmode="numeric"/></div>' +
+      (err ? '<div class="lg-err">' + esc(err) + '</div>' : '') +
+      '<button class="btn" id="lg_go">دخول</button>' +
+      '<div class="note">لو أول مرة، هتحتاج كود الإعداد من التيم ليدر.</div>' +
+    '</div>';
+  document.getElementById('lg_go').onclick = doLogin;
+  document.getElementById('lg_p').addEventListener('keydown', (e) => { if (e.key === 'Enter') doLogin(); });
+  document.getElementById('lg_u').focus();
+}
+
+async function doLogin() {
+  const name = document.getElementById('lg_u').value.trim();
+  const pin = document.getElementById('lg_p').value.trim();
+  const invite = (document.getElementById('lg_i') || {}).value || '';
+  if (!name || !pin) { renderLogin('اكتب الاسم والباسورد'); return; }
+  const btn = document.getElementById('lg_go');
+  btn.disabled = true; btn.textContent = 'بيدخل…';
+  try {
+    await DB2.login(name, pin, invite);
+  } catch (e) {
+    const code = String(e.message || e);
+    if (code === 'need_invite') {
+      document.getElementById('lg_inv_wrap').style.display = 'block';
+      renderLogin('أول دخول: اكتب كود الإعداد');
+      document.getElementById('lg_u').value = name;
+      return;
+    }
+    renderLogin(code === 'bad_credentials' ? 'الاسم أو الباسورد غلط' : code === 'too_many_tries' ? 'محاولات كتير، استنى ربع ساعة' : 'مش قادر أدخل: ' + code);
+    return;
+  }
+  await startFromServer();
+}
+
+async function startFromServer() {
+  try {
+    const d = await DB2.pull();
+    if (d) S = hydrate(d);
+    document.getElementById('tabbar').style.display = '';
+    render();
+    DB2.flush().then((r) => { if (r && r.applied && r.applied.length) DB2.pull().then((x) => { if (x) { S = hydrate(x); render(); } }); }).catch(() => {});
+  } catch (e) {
+    document.getElementById('app').innerHTML = '<div class="empty">مش قادر أجيب البيانات من الشيت. جرب تاني.</div>';
+  }
 }
 
 /* ---------- الإقلاع ---------- */
@@ -290,6 +349,12 @@ async function saveNewClient() {
   document.getElementById('sheet').onclick = (e) => {
     if (e.target.id === 'sheet') closeSheet();
   };
+  if (window.DB2) DB2.configure(GATEWAY);
+  if (window.DB2 && DB2.configured()) {
+    if (!DB2.token()) { renderLogin(); return; }
+    await startFromServer();
+    return;
+  }
   try {
     const st = await DB.read();
     if (st && st.clients) S = normalize(st);
