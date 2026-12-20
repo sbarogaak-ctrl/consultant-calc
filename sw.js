@@ -1,4 +1,4 @@
-const CACHE = 'calc-07cb74f57506';
+const CACHE = 'calc-v5-resale-1';
 const ASSETS = [
     "./index.html",
     "./app.js",
@@ -21,7 +21,15 @@ const ASSETS = [
     "./melange-grotesk-350.woff2",
     "./melange-grotesk-400.woff2",
     "./melange-grotesk-500.woff2",
-    "./melange-grotesk-600.woff2"
+    "./melange-grotesk-600.woff2",
+    "./plex-ar-400-arabic.woff2",
+    "./plex-ar-400-latin.woff2",
+    "./plex-ar-600-arabic.woff2",
+    "./plex-ar-600-latin.woff2",
+    "./plex-ar-700-arabic.woff2",
+    "./plex-ar-700-latin.woff2",
+    "./links/logo-mark.png",
+    "./links/qr-links.png"
 ];
 
 self.addEventListener('install', (event) => {
