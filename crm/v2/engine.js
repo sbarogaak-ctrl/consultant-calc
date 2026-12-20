@@ -149,6 +149,8 @@ function claimFromPool(id) {
   c.poolUntil = new Date(Date.now() + RULES.poolDays * 864e5).toISOString();
   S.actions.push({ id: uid('a'), clientId: c.id, type: 'stage', result: '', note: 'اتاخد من البول',
     user: CURRENT_USER, at: nowISO(), nextFollow: addWorkMinutes(nowISO(), RULES.firstContactMin), auto: false });
+  queueOp('client.update', { id: c.id, owner: CURRENT_USER });
+  queueOp('action.add', { id: uid('a'), client_id: c.id, kind: 'stage', text: 'اتاخد من البول' });
   persist('claim').then(render);
 }
 
@@ -162,5 +164,6 @@ function pullToMe(id) {
   S.actions.push({ id: uid('a'), clientId: c.id, type: 'transfer', result: '',
     note: 'اتسحب من ' + from + ' بيد التيم ليدر', user: CURRENT_USER, at: nowISO(),
     nextFollow: addWorkMinutes(nowISO(), RULES.firstContactMin), auto: false });
+  queueOp('client.pull', { client_id: c.id, action_id: uid('a') });
   persist('pull').then(render);
 }
