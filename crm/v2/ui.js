@@ -318,9 +318,10 @@ async function doLogin() {
   } catch (e) {
     const code = String(e.message || e);
     if (code === 'need_invite') {
-      document.getElementById('lg_inv_wrap').style.display = 'block';
       renderLogin('أول دخول: اكتب كود الإعداد');
+      document.getElementById('lg_inv_wrap').style.display = 'block';
       document.getElementById('lg_u').value = name;
+      document.getElementById('lg_i').focus();
       return;
     }
     renderLogin(code === 'bad_credentials' ? 'الاسم أو الباسورد غلط' : code === 'too_many_tries' ? 'محاولات كتير، استنى ربع ساعة' : 'مش قادر أدخل: ' + code);
