@@ -132,7 +132,7 @@ a{color:inherit}
 .hero-grid{display:grid;grid-template-columns:1fr 1fr;gap:1px;margin-top:14px;padding-top:13px;border-top:1px solid rgba(251,246,236,.10)}
 .hero-grid>div{padding-inline-end:10px}
 .hero-grid>div+div{padding-inline-start:14px;border-inline-start:1px solid rgba(251,246,236,.09)}
-.hero-grid dt{font-size:11px;color:var(--cream-3);margin:0 0 3px}
+.hero-grid dt{font-size:11px;color:var(--cream-3);margin:0 0 3px;hyphens:none;overflow-wrap:normal;word-break:keep-all}
 .hero-grid dd{margin:0;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--cream)}
 .hero-grid dd small{font-size:10.5px;color:var(--gold);font-weight:600;margin-inline-start:6px;letter-spacing:.2px}
 .hero .chip{margin-top:10px}

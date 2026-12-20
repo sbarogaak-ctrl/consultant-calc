@@ -884,7 +884,7 @@
       <div class="hero-sub" data-out="netYieldSub">—</div>
       <div class="hero-grid">
         <div><dt>IRR سنوي</dt><dd data-out="irr">—</dd></div>
-        <div><dt>العائد على الكاش (Cash-on-Cash)</dt><dd data-out="roe">—</dd></div>
+        <div><dt>العائد على الكاش</dt><dd data-out="roe">—</dd></div>
       </div>
     </section>
 
