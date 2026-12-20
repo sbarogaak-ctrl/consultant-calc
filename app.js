@@ -1629,26 +1629,31 @@
       y += 40;
       tableHeader(ctx, pad, w, y, P.interestPct > 0);
       y += 28;
-      shown.forEach(r => { tableRow(ctx, pad, w, y, r, P.interestPct > 0); y += 33; });
-      if (rows.length > limit) R(ctx, `وفاضل ${rows.length - limit} قسط في الصفحة اللي بعدها`, w - pad, y + 22, F.small, C.cream3);
+      shown.forEach((r, i) => { tableRow(ctx, pad, w, y, r, P.interestPct > 0, i === rows.length - 1); y += 33; });
+      if (rows.length > limit) R(ctx, `وفاضل ${rows.length - limit} قسط في الصفحات اللي بعدها`, w - pad, y + 22, F.small, C.cream3);
     }
     footer(ctx, w, pad);
     return c;
   }
 
-  function proposalPage2() {
-    const P = planR();
+  const ROWS_P1 = 12;          // rows that fit under the summary on page 1
+  const ROWS_CONT = 38;        // rows per continuation page (268 → 1650 at 33px)
+
+  function proposalPage2(chunk, start, pageNo, pageCount, P) {
     const c = canvas(A4.w, A4.h), ctx = c.getContext('2d');
     const pad = A4.pad, w = A4.w;
     bg(ctx, w, A4.h);
     identity(ctx, w, pad);
     let y = 240;
     R(ctx, 'جدول السداد — تكملة', w - pad, y, F.h2, C.cream);
-    R(ctx, `${state.plan.name || 'وحدة'} · ${P.n} قسط`, w - pad, y + 32, F.small, C.cream3);
+    R(ctx, `${state.plan.name || 'وحدة'} · ${P.n} قسط · صفحة ${pageNo} من ${pageCount}`, w - pad, y + 32, F.small, C.cream3);
     y += 76;
     tableHeader(ctx, pad, w, y, P.interestPct > 0);
     y += 28;
-    P.rows.slice(12).forEach(r => { tableRow(ctx, pad, w, y, r, P.interestPct > 0); y += 33; });
+    chunk.forEach((r, i) => {
+      tableRow(ctx, pad, w, y, r, P.interestPct > 0, start + i === P.rows.length - 1);
+      y += 33;
+    });
     footer(ctx, w, pad);
     return c;
   }
@@ -1661,13 +1666,13 @@
     L(ctx, 'المتبقي', pad, y, F.small, C.cream3);
     hr(ctx, pad, w - pad, y + 10);
   }
-  function tableRow(ctx, pad, w, y, r, hasI) {
+  function tableRow(ctx, pad, w, y, r, hasI, isLast) {
     const label = r.kind === 'down' ? 'مقدم' : r.kind === 'balloon' ? 'تسليم' : String(r.index);
     R(ctx, label, w - pad, y, F.body, r.kind === 'instalment' ? C.cream2 : C.gold2);
     RR(ctx, fmtDateShort(r.date), w - pad - 90, y, F.numS, C.cream2);
     RR(ctx, money(r.amount), w - pad - 330, y, F.numS, C.cream);
     if (hasI) RR(ctx, r.interest ? money(r.interest) : '—', w - pad - 560, y, F.numS, C.cream3);
-    L(ctx, r.kind === 'balloon' ? '—' : money(r.balance), pad, y, F.numS, C.cream3);
+    L(ctx, r.kind === 'balloon' ? '—' : money(isLast ? 0 : r.balance), pad, y, F.numS, C.cream3);
     hr(ctx, pad, w - pad, y + 12, 'rgba(251,246,236,.08)');
   }
   function footer(ctx, w, pad) {
@@ -1682,7 +1687,14 @@
     await loadLogo();
     const pages = [proposalPage1()];
     const P = planR();
-    if (state.route !== 'resale' && P.ok && P.rows.length > (state.sampleNote ? 9 : 12)) pages.push(proposalPage2());
+    if (state.route !== 'resale' && P.ok && P.rows.length > 0) {
+      const limit = state.sampleNote ? 9 : ROWS_P1;
+      const rest = P.rows.slice(limit);
+      const count = Math.ceil(rest.length / ROWS_CONT);
+      for (let i = 0; i < count; i++) {
+        pages.push(proposalPage2(rest.slice(i * ROWS_CONT, (i + 1) * ROWS_CONT), limit + i * ROWS_CONT, i + 1, count, P));
+      }
+    }
     return pages;
   }
 
