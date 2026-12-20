@@ -411,3 +411,7 @@ input[type=range]::-moz-range-thumb{
 .ltr{direction:ltr;unicode-bidi:isolate;display:inline-block}
 
 .calc-line:empty{display:none}
+
+/* linked gross / net */
+.num.is-auto{color:var(--ink-3);border-bottom:1px dashed rgba(201,164,105,.45)}
+.field-note.auto{color:var(--gold-2);opacity:.85}

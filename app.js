@@ -85,7 +85,7 @@
     contractDate: isoDate(new Date()), firstDate: isoDate(addMonths(new Date(), 1)),
     deliveryDate: isoDate(addMonths(new Date(), 18))
   };
-  const DEFAULT_INV = { rent: '180000', growth: '10', exitYear: '5', vacancyMonths: '1', annualCosts: '12000', usePlan: true };
+  const DEFAULT_INV = { rent: '180000', rentGrowth: '10', growth: '10', exitYear: '5', vacancyMonths: '1', annualCosts: '12000', usePlan: true };
   const DEFAULT_RESALE = { name: '', asking: '', developer: '', area: '', feePct: '2', paidDown: '', remCount: '', remAmount: '' };
 
   const perYearOf = freq => (freq === 'monthly' ? 12 : 4);
@@ -253,7 +253,8 @@
 
   const LOAD_REF = {
     residential: { label: 'سكني', avg: 22, min: 18, max: 25 },
-    commercial: { label: 'تجاري أو إداري', avg: 32, min: 30, max: 35 }
+    commercial: { label: 'تجاري', avg: 32, min: 30, max: 35 },
+    admin: { label: 'إداري', avg: 32, min: 30, max: 35 }
   };
 
   function benchCompare(unitValue, refStr) {
@@ -295,6 +296,8 @@
     const costsRaw = num(inv.annualCosts);
     const costs = Number.isFinite(costsRaw) && costsRaw > 0 ? costsRaw : 0;
     const growth = Number.isFinite(num(inv.growth)) ? num(inv.growth) / 100 : 0;
+    const rgRaw = num(inv.rentGrowth);
+    const rentGrowth = (Number.isFinite(rgRaw) ? clamp(rgRaw, 0, 50) : 10) / 100;
     const exitRaw = num(inv.exitYear);
     const exitYear = Number.isFinite(exitRaw) && exitRaw >= 1 ? Math.round(exitRaw) : 0;
     if (exitYear <= 0) errors.push('اكتب سنة الخروج.');
@@ -302,7 +305,7 @@
     const netRent = rent * (1 - vacancy / 12) - costs;
     const cashIn = inv.usePlan ? plan.down + plan.fees : price + plan.fees;
     const R = {
-      ok: false, errors, price, fees: plan.fees, cashIn, rent, vacancy, costs, netRent,
+      ok: false, errors, price, fees: plan.fees, cashIn, rent, vacancy, costs, netRent, rentGrowth,
       grossYield: price > 0 ? rent / price : NaN,
       netYield: price > 0 ? netRent / price : NaN,
       capRate: price + plan.fees > 0 ? netRent / (price + plan.fees) : NaN,
@@ -317,14 +320,18 @@
     const flows = [-cashIn];
     let totalRent = 0, totalInst = 0, totalBalloon = 0;
     const yearly = [];
+    let lastYearNetRent = netRent;
     for (let y = 1; y <= exitYear; y++) {
       const from = addMonths(start, (y - 1) * 12);
       const to = addMonths(start, y * 12);
       const inst = rows.filter(r => r.kind === 'instalment' && r.date >= from && r.date < to).reduce((a, r) => a + r.amount, 0);
       const ball = rows.filter(r => r.kind === 'balloon' && r.date >= from && r.date < to).reduce((a, r) => a + r.amount, 0);
-      totalRent += netRent; totalInst += inst; totalBalloon += ball;
-      const net = netRent - inst - ball;
-      yearly.push({ year: y, rent: netRent, inst, ball, proceeds: 0, net });
+      const grossY = rent * Math.pow(1 + rentGrowth, y - 1);
+      const netRentY = grossY * (1 - vacancy / 12) - costs;
+      lastYearNetRent = netRentY;
+      totalRent += netRentY; totalInst += inst; totalBalloon += ball;
+      const net = netRentY - inst - ball;
+      yearly.push({ year: y, rent: netRentY, grossRent: grossY, inst, ball, proceeds: 0, net });
       flows.push(net);
     }
     const saleValue = price * Math.pow(1 + growth, exitYear);
@@ -342,7 +349,8 @@
       roe: cashIn > 0 ? netRent / cashIn : null,
       roi: totalCash > 0 ? profit / totalCash : null,
       irr: irr(flows),
-      totalNetRent: totalRent, totalCash, saleValue, remainingAtExit: remaining, netProceeds: proceeds, profit, flows: yearly
+      totalNetRent: totalRent, totalCash, saleValue, remainingAtExit: remaining, netProceeds: proceeds, profit, flows: yearly,
+      lastYearNetRent, yieldLastYear: price > 0 ? lastYearNetRent / price : NaN
     });
   }
 
@@ -396,7 +404,7 @@
     inv: Object.assign({}, DEFAULT_INV, load('inv', {})),
     resale: Object.assign({}, DEFAULT_RESALE, load('resale', {})),
     saved: load('saved', []),
-    ui: Object.assign({ bench: load('bench', '45000'), unitType: 'residential' }, load('ui', {})),
+    ui: Object.assign({ bench: load('bench', '45000'), unitType: 'residential', netAuto: null }, load('ui', {})),
     showAllRows: false,
     showAllFlows: false
   };
@@ -436,6 +444,7 @@
     return `<label class="field">
       <span class="field-top"><span class="field-label">${label}</span></span>
       <span class="input-wrap"><input class="num" style="font-family:var(--f-ar);direction:rtl;text-align:right;font-size:14.5px" type="text" data-scope="${scope}" data-k="${k}" value="${esc(state[scope][k])}" placeholder="${opts.ph || ''}" autocomplete="off">${opts.suffix ? `<span class="suffix">${opts.suffix}</span>` : ''}</span>
+      ${opts.noteId ? `<span class="field-note" id="${opts.noteId}"></span>` : ''}
     </label>`;
   }
   function fieldDate(k, label, scope) {
@@ -515,9 +524,10 @@
     <section class="card">
       <div class="card-head"><h2 class="card-title">الوحدة</h2><span class="card-hint">الجنيه المصري</span></div>
       ${fieldMoney('price', 'سعر الوحدة', 'plan', { ph: '3,000,000' })}
+      ${seg('unitType', 'ui', [{ v: 'residential', t: 'سكني' }, { v: 'commercial', t: 'تجاري' }, { v: 'admin', t: 'إداري' }])}
       <div class="field-grid">
-        ${fieldText('size', 'إجمالي المساحة', 'plan', { suffix: 'م²', ph: '100' })}
-        ${fieldText('netSize', 'المساحة الصافية', 'plan', { suffix: 'م²', ph: '78' })}
+        ${fieldText('size', 'إجمالي المساحة', 'plan', { suffix: 'م²', ph: '100', noteId: 'grossNote' })}
+        ${fieldText('netSize', 'المساحة الصافية', 'plan', { suffix: 'م²', ph: '78', noteId: 'netNote' })}
       </div>
       ${fieldText('name', 'اسم الوحدة (اختياري)', 'plan', { ph: 'مثال: أمورادا — 100 م' })}
     </section>
@@ -790,16 +800,15 @@
     <section class="card">
       <div class="card-head"><h2 class="card-title">المساحات</h2><span class="card-hint">نفس حقول الخطة</span></div>
       <div class="field-grid">
-        ${fieldText('size', 'إجمالي المساحة', 'plan', { suffix: 'م²', ph: '100' })}
-        ${fieldText('netSize', 'المساحة الصافية', 'plan', { suffix: 'م²', ph: '78' })}
+        ${fieldText('size', 'إجمالي المساحة', 'plan', { suffix: 'م²', ph: '100', noteId: 'grossNote' })}
+        ${fieldText('netSize', 'المساحة الصافية', 'plan', { suffix: 'م²', ph: '78', noteId: 'netNote' })}
       </div>
       <div class="calc-line" data-out="calcLoading"></div>
-      <div data-out="netSuggest"></div>
     </section>
 
     <section class="card">
       <div class="card-head"><h2 class="card-title">التحميل المرجعي</h2><span class="card-hint">سوقي</span></div>
-      ${seg('unitType', 'ui', [{ v: 'residential', t: 'سكني' }, { v: 'commercial', t: 'تجاري / إداري' }])}
+      ${seg('unitType', 'ui', [{ v: 'residential', t: 'سكني' }, { v: 'commercial', t: 'تجاري' }, { v: 'admin', t: 'إداري' }])}
       <div class="ref-load">
         <div class="ref-main"><span class="ref-num" data-out="refAvg">—</span><span class="ref-cap" data-out="refCap">—</span></div>
         <div class="ref-range">المدى المعتاد <b data-out="refRange">—</b></div>
@@ -851,15 +860,6 @@
     } else {
       out.loadCompare = `<div class="calc-note">اكتب المساحتين عشان نقارن تحميل وحدتك بالمرجع.</div>`;
     }
-    if (U.gross && !U.net) {
-      const sug = Math.round(U.gross * (1 - ref.avg / 100) * 10) / 10;
-      out.netSuggest = `<div class="suggest">
-        <span class="suggest-txt">لو ${LTR(nf2.format(U.gross))} إجمالي على متوسط ${ref.label} ${LTR(ref.avg + '%')}، الصافي المتوقع حوالي <b>${LTR(nf2.format(sug) + ' م²')}</b>. ده نقطة بداية بس.</span>
-        <button type="button" class="suggest-btn" data-act="usenet" data-v="${sug}">استخدم ${nf2.format(sug)}</button>
-      </div>`;
-    } else {
-      out.netSuggest = '';
-    }
     out.rows = [
       row('السعر', money(R.price) + u('')),
       U.pricePerM2Gross ? row('سعر المتر على الإجمالي', money(U.pricePerM2Gross) + u(''), `${money(R.price)} ÷ ${nf2.format(U.gross)}`) : '',
@@ -885,7 +885,7 @@
     return `
     <div class="screen-head">
       <h1 class="screen-title">الاستثمار</h1>
-      <p class="screen-sub">العائد على الإيجار وعلى الكاش، والـ IRR بالتدفقات.</p>
+      <p class="screen-sub">العائد على الإيجار وعلى الكاش (Cash-on-Cash)، والـ IRR بالتدفقات.</p>
     </div>
     <section class="hero">
       <div class="hero-label">العائد الإيجاري الصافي</div>
@@ -893,7 +893,7 @@
       <div class="hero-sub" data-out="netYieldSub">—</div>
       <div class="hero-grid">
         <div><dt>IRR سنوي</dt><dd data-out="irr">—</dd></div>
-        <div><dt>العائد على الكاش</dt><dd data-out="roe">—</dd></div>
+        <div><dt>العائد على الكاش (Cash-on-Cash)</dt><dd data-out="roe">—</dd></div>
       </div>
     </section>
 
@@ -903,8 +903,14 @@
     </div>
 
     <section class="card">
+      <div class="card-head"><h2 class="card-title">افتراضات الحساب</h2><span class="card-hint">اقرأها</span></div>
+      <div class="note" data-out="assumptions">الإيجار بيزيد 10% سنوياً · المصاريف ثابتة · الخروج في آخر السنة</div>
+    </section>
+
+    <section class="card">
       <div class="card-head"><h2 class="card-title">الإيجار</h2><span class="card-hint">سنوي</span></div>
       ${fieldMoney('rent', 'الإيجار السنوي المتوقع', 'inv')}
+      ${fieldNumber('rentGrowth', 'زيادة الإيجار السنوية', 'inv', { step: 0.5, min: 0, max: 50, suffix: '%', ph: '10' })}
       ${slider('vacancyMonths', 'inv', 0, 12, 1, 'شهور فراغ في السنة', v => v + ' شهر')}
       ${fieldMoney('annualCosts', 'مصاريف سنوية', 'inv', { hint: 'صيانة وضرائب' })}
     </section>
@@ -926,7 +932,7 @@
     <section class="card">
       <div class="card-head"><h2 class="card-title">التدفقات السنوية</h2></div>
       <div class="tbl-wrap"><table class="tbl" data-out="flows"></table></div>
-      <div class="calc-note">مفيش زيادة في الإيجار مع السنين، ومفيش ضرائب ولا عمولة سمسرة. سعر البيع = السعر × (1 + النمو) ^ عدد السنين، ناقص الأقساط المتبقية وقت البيع.</div>
+      <div class="calc-note">الإيجار بيزيد بالنسبة اللي فوق كل سنة، والمصاريف ثابتة، ومفيش ضرائب ولا عمولة سمسرة. سعر البيع = السعر × (1 + نمو السعر) ^ عدد السنين، ناقص الأقساط المتبقية وقت البيع.</div>
     </section>
     <div data-out="errBox"></div>`;
   }
@@ -943,14 +949,16 @@
     out.netYieldSub = `صافي إيجار ${money(R.netRent)} ج.م في السنة`;
     out.irr = R.irr !== null ? pct(R.irr) : '—';
     out.roe = R.roe !== null ? pct(R.roe) : '—';
+    out.assumptions = `الإيجار بيزيد ${Number((R.rentGrowth * 100).toFixed(1))}% سنوياً · المصاريف ثابتة · الخروج في آخر السنة`;
     out.rows = [
-      row('صافي الإيجار السنوي', money(R.netRent) + u(''), `${money(R.rent)} − فراغ ${R.vacancy} شهر − ${money(R.costs)}`),
+      row('صافي إيجار السنة الأولى', money(R.netRent) + u(''), `${money(R.rent)} − فراغ ${R.vacancy} شهر − ${money(R.costs)}`),
       row('العائد الإجمالي', pct(R.grossYield), `${money(R.rent)} ÷ ${money(R.price)}`),
       row('العائد الصافي', pct(R.netYield), `${money(R.netRent)} ÷ ${money(R.price)}`, 'strong'),
       row('معدل الرسملة Cap Rate', pct(R.capRate), `${money(R.netRent)} ÷ (${money(R.price)} + ${money(R.fees)})`),
       row('مضاعف الإيجار GRM', nf1.format(R.grm) + ' سنة', `${money(R.price)} ÷ ${money(R.rent)}`),
-      row('العائد على الكاش ROE', pct(R.roe), `${money(R.netRent)} ÷ ${money(R.cashIn)}`),
-      row('ROI على المدة', pct(R.roi), `ربح ${money(R.profit)} ÷ نقد ${money(R.totalCash)}`),
+      row('العائد على الكاش (Cash-on-Cash)', pct(R.roe), `${money(R.netRent)} ÷ ${money(R.cashIn)}`),
+      row('عائد السنة الأخيرة', pct(R.yieldLastYear), `صافي إيجار سنة ${R.exitYear} ${LTR(money(R.lastYearNetRent))} ÷ ${LTR(money(R.price))}`),
+      row('ROI إجمالي على المدة', pct(R.roi), `ربح ${money(R.profit)} ÷ نقد ${money(R.totalCash)} · مش سنوي`),
       row('IRR سنوي', R.irr !== null ? pct(R.irr) : '—', 'تقريب بالتنصيف على التدفقات', 'strong'),
       row('سعر البيع المتوقع', money(R.saleValue) + u(''), `سنة ${R.exitYear}`),
       row('أقساط متبقية وقت البيع', money(R.remainingAtExit) + u(''), 'بتتخصم من سعر البيع'),
@@ -1054,7 +1062,9 @@
         'صافي الإيجار = الإيجار السنوي بعد خصم شهور الفراغ، ناقص المصاريف السنوية.',
         'العائد الإجمالي = الإيجار ÷ سعر الشراء. العائد الصافي = صافي الإيجار ÷ سعر الشراء.',
         'Cap Rate = صافي الإيجار ÷ (السعر + الرسوم). GRM = السعر ÷ الإيجار.',
-        'ROE = صافي إيجار السنة الأولى ÷ النقد المدفوع في البداية. ROI = إجمالي الربح ÷ كل النقد على المدة.',
+        'العائد على الكاش (Cash-on-Cash) = صافي إيجار السنة الأولى ÷ النقد المدفوع في البداية. وده مش ROE: ROE الحقيقي = (صافي الإيجار + الزيادة في القيمة + سداد أصل القرض) ÷ حقوق الملكية.',
+        'ROI = إجمالي الربح ÷ كل النقد على المدة — إجمالي على المدة، مش سنوي.',
+        'الإيجار بيزيد بنسبة سنوية (0–50%)، والمصاريف السنوية ثابتة مش بتزيد، والخروج في آخر السنة.',
         'IRR = المعدل اللي بيخلي صافي القيمة الحالية للتدفقات صفر. بيتحسب بالتنصيف، فممكن يختلف في آخر رقم عشري.'
       ])}
       ${I.ok ? `<div class="calc-line"><span>${money(I.netRent)} ÷ ${money(I.price)} = <b>${pct(I.netYield)}</b> · IRR <b>${I.irr !== null ? pct(I.irr) : '—'}</b></span></div>` : ''}
@@ -1149,6 +1159,28 @@
     if (!r || !r.out) { updateSumbar(); return; }
     let map;
     try { map = r.out(); } catch (e) { console.error(e); return; }
+    const noteRef = LOAD_REF[state.ui.unitType] || LOAD_REF.residential;
+    const gN = num(state.plan.size), ntN = num(state.plan.netSize);
+    const netNote = document.getElementById('netNote');
+    const grossNote = document.getElementById('grossNote');
+    const netInput = document.querySelector('input[data-k="netSize"]');
+    const grossInput = document.querySelector('input[data-k="size"]');
+    const autoNet = !!state.ui.netAuto && Number.isFinite(gN) && gN > 0;
+    const autoGross = !state.ui.netAuto && Number.isFinite(ntN) && ntN > 0;
+    if (netNote) {
+      if (autoNet) netNote.textContent = `محسوب على ${noteRef.avg}% ${noteRef.label}`;
+      else if (Number.isFinite(gN) && gN > 0 && Number.isFinite(ntN) && ntN > 0 && ntN < gN) {
+        netNote.textContent = `رقمك — التحميل الفعلي ${pct((gN - ntN) / gN)}`;
+      } else netNote.textContent = '';
+      netNote.classList.toggle('auto', autoNet);
+    }
+    if (grossNote) {
+      grossNote.textContent = autoGross ? `محسوب على ${noteRef.avg}% ${noteRef.label}` : '';
+      grossNote.classList.toggle('auto', autoGross);
+    }
+    if (netInput) netInput.classList.toggle('is-auto', autoNet);
+    if (grossInput) grossInput.classList.toggle('is-auto', autoGross);
+
     const en = document.getElementById('exampleNote');
     if (en) en.hidden = !(!state.plan.price || (!state.plan.size && !state.plan.netSize));
     Object.keys(map).forEach(k => {
@@ -1183,6 +1215,37 @@
     });
   }
 
+  function areaRatio() {
+    return (LOAD_REF[state.ui.unitType] || LOAD_REF.residential).avg / 100;
+  }
+
+  // gross and net stay linked: type one, the other follows at the market ratio
+  function syncAreas(from, value) {
+    const r = areaRatio();
+    const n = num(value);
+    const other = from === 'size' ? 'netSize' : 'size';
+    let out = '';
+    if (Number.isFinite(n) && n > 0) {
+      out = from === 'size'
+        ? String(Math.round(n * (1 - r) * 10) / 10)
+        : String(Math.round(n / (1 - r) * 10) / 10);
+    }
+    state.plan[other] = out;
+    state.ui.netAuto = from === 'size';
+    const el = document.querySelector(`input[data-k="${other}"]`);
+    if (el) el.value = out;
+    save('plan', state.plan);
+    save('ui', state.ui);
+  }
+
+  function recomputeAreas() {
+    if (state.ui.netAuto) {
+      if (num(state.plan.size) > 0) syncAreas('size', state.plan.size);
+    } else if (num(state.plan.netSize) > 0) {
+      syncAreas('netSize', state.plan.netSize);
+    }
+  }
+
   function setDeep(path, value) {
     const [scope, key] = path.split('.');
     state[scope][key] = value;
@@ -1193,6 +1256,9 @@
     if (!t || !t.dataset) return;
     if (t.dataset.scope && t.dataset.k) {
       state[t.dataset.scope][t.dataset.k] = t.value;
+      if (t.dataset.scope === 'plan' && (t.dataset.k === 'size' || t.dataset.k === 'netSize')) {
+        syncAreas(t.dataset.k, t.value);
+      }
       save(t.dataset.scope, state[t.dataset.scope]);
       if (t.type !== 'range') update();
       return;
@@ -1233,6 +1299,7 @@
       }
       state[scope][k] = v;
       save(scope, state[scope]);
+      if (k === 'unitType') recomputeAreas();
       renderScreen();
       return;
     }
@@ -1274,11 +1341,7 @@
     if (a === 'proposal') doProposal();
     if (a === 'pdf') doPdf();
     if (a === 'copy') doCopy();
-    if (a === 'usenet') {
-      state.plan.netSize = act.dataset.v;
-      save('plan', state.plan);
-      renderScreen();
-    }
+
   }
 
   /* ---------------------------------------------------------
