@@ -94,13 +94,77 @@ function teamHTML() {
   return h;
 }
 
+const FILTER = { q: '', stage: '', area: '', campaign: '', owner: '', due: '' };
+
+function filterMatch(c) {
+  if (FILTER.q) {
+    const q = FILTER.q.trim().toLowerCase();
+    const hay = [c.name, c.phone, c.note, c.campaign, c.area].join(' ').toLowerCase();
+    if (hay.indexOf(q) < 0) return false;
+  }
+  if (FILTER.stage && c.stage !== FILTER.stage) return false;
+  if (FILTER.area && (c.area || '') !== FILTER.area) return false;
+  if (FILTER.campaign && (c.campaign || '') !== FILTER.campaign) return false;
+  if (FILTER.owner && (c.owner || '') !== FILTER.owner) return false;
+  if (FILTER.due === 'late') { const nf = nextFollowOf(c); if (!nf || new Date(nf) >= new Date()) return false; }
+  if (FILTER.due === 'today') { const nf = nextFollowOf(c); if (!nf || new Date(nf).toDateString() !== new Date().toDateString()) return false; }
+  if (FILTER.due === 'none') { if (nextFollowOf(c)) return false; }
+  return true;
+}
+
+function filteredClients() {
+  return visibleClients().filter(filterMatch).slice().sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
+}
+
+function uniq(list) { const o = {}; list.forEach((v) => { if (v) o[v] = true; }); return Object.keys(o); }
+
+const DUE_AR = { late: 'متأخر', today: 'النهاردة', none: 'من غير متابعة' };
+const STAGE_LABEL = (v) => (key === 'stage' ? stageOf(v) : DUE_AR[v] || v);
+function chipsRow(label, key, values) {
+  const cur = FILTER[key];
+  return '<div class="frow"><span class="flabel">' + esc(label) + '</span><div class="chips">' +
+    '<button class="chip' + (cur ? '' : ' on') + '" onclick="setFilter(\'' + key + '\',\'\')">الكل</button>' +
+    values.map((v) => '<button class="chip' + (cur === v ? ' on' : '') + '" onclick="setFilter(\'' + key + '\',\'' + esc(v).replace(/'/g, "\\'") + '\')">' + esc(key === 'stage' ? stageOf(v) : (DUE_AR[v] || v)) + '</button>').join('') +
+    '</div></div>';
+}
+
+function setFilter(key, value) {
+  FILTER[key] = FILTER[key] === value ? '' : value;
+  render();
+}
+
+function clearFilters() {
+  FILTER.q = ''; FILTER.stage = ''; FILTER.area = ''; FILTER.campaign = ''; FILTER.owner = ''; FILTER.due = '';
+  render();
+}
+
 function clientsHTML() {
-  const list = visibleClients().slice().sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
-  return headerHTML('العملاء', list.length + ' عميل') +
-    '<div class="card" style="margin:10px 14px;padding:10px 12px;background:var(--navy-850);border:1px solid var(--line);border-radius:14px">' +
-    '<input id="q" placeholder="دوّر بالاسم أو الرقم أو الكامبين" oninput="filterRows(this.value)" ' +
-    'style="width:100%;padding:11px;border-radius:11px;border:1px solid var(--line-2);background:var(--navy-900);color:var(--cream);font-size:15px;font-family:inherit"/></div>' +
-    '<div class="list" id="rows">' + list.map(rowHTML).join('') + '</div>';
+  const all = visibleClients();
+  const list = filteredClients();
+  const active = ['q','stage','area','campaign','owner','due'].filter((k) => FILTER[k]).length;
+  const areas = uniq(all.map((c) => c.area));
+  const camps = uniq(all.map((c) => c.campaign));
+  const owners = uniq(all.map((c) => c.owner));
+  return headerHTML('العملاء', list.length + ' من ' + all.length + (active ? ' · ' + active + ' فلتر' : '')) +
+    '<div class="filters">' +
+      '<input id="q" value="' + esc(FILTER.q) + '" placeholder="دوّر بالاسم أو الرقم أو الكامبين" oninput="FILTER.q=this.value;renderListOnly()"/>' +
+      chipsRow('المرحلة', 'stage', STAGES.map((s) => s.id).filter((id) => all.some((c) => c.stage === id))) +
+      (areas.length > 1 ? chipsRow('المنطقة', 'area', areas) : '') +
+      (camps.length > 1 ? chipsRow('الكامبين', 'campaign', camps) : '') +
+      ((me().role === 'tl' || me().role === 'manager' || me().role === 'admin') && owners.length > 1 ? chipsRow('المسؤول', 'owner', owners) : '') +
+      chipsRow('المتابعة', 'due', ['late', 'today', 'none']) +
+      (active ? '<button class="chip clear" onclick="clearFilters()">مسح الفلاتر</button>' : '') +
+    '</div>' +
+    '<div class="list" id="rows">' + (list.length ? list.map(rowHTML).join('') : '<div class="empty">مفيش عميل مطابق للفلتر.</div>') + '</div>';
+}
+
+function renderListOnly() {
+  const box = document.getElementById('rows');
+  if (!box) { render(); return; }
+  const list = filteredClients();
+  box.innerHTML = list.length ? list.map(rowHTML).join('') : '<div class="empty">مفيش عميل مطابق للفلتر.</div>';
+  const sub = document.querySelector('.hdr .s');
+  if (sub) sub.textContent = list.length + ' من ' + visibleClients().length;
 }
 
 function rowHTML(c) {
