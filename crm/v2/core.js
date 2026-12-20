@@ -168,7 +168,8 @@ function mapClient(r) {
     budgetFrom: r.budget_min === '' ? null : Number(r.budget_min),
     budgetTo: r.budget_max === '' ? null : Number(r.budget_max),
     campaign: r.campaign || '', stage: r.stage || 'new', owner: r.owner || '',
-    team: r.team || '', note: r.note || '', lastContact: null, nextFollow: null
+    team: r.team || '', note: r.note || '', createdAt: r.created_at || null,
+    lastContact: null, nextFollow: null
   };
 }
 function mapAction(r) {
