@@ -516,8 +516,8 @@
       <div class="card-head"><h2 class="card-title">الوحدة</h2><span class="card-hint">الجنيه المصري</span></div>
       ${fieldMoney('price', 'سعر الوحدة', 'plan', { ph: '3,000,000' })}
       <div class="field-grid">
-        ${fieldText('size', 'إجمالي المساحة', 'plan', { suffix: 'م²', ph: '110' })}
-        ${fieldText('netSize', 'المساحة الصافية', 'plan', { suffix: 'م²', ph: '94.5' })}
+        ${fieldText('size', 'إجمالي المساحة', 'plan', { suffix: 'م²', ph: '100' })}
+        ${fieldText('netSize', 'المساحة الصافية', 'plan', { suffix: 'م²', ph: '78' })}
       </div>
       ${fieldText('name', 'اسم الوحدة (اختياري)', 'plan', { ph: 'مثال: أمورادا — 137 م' })}
     </section>
@@ -790,8 +790,8 @@
     <section class="card">
       <div class="card-head"><h2 class="card-title">المساحات</h2><span class="card-hint">نفس حقول الخطة</span></div>
       <div class="field-grid">
-        ${fieldText('size', 'إجمالي المساحة', 'plan', { suffix: 'م²', ph: '110' })}
-        ${fieldText('netSize', 'المساحة الصافية', 'plan', { suffix: 'م²', ph: '94.5' })}
+        ${fieldText('size', 'إجمالي المساحة', 'plan', { suffix: 'م²', ph: '100' })}
+        ${fieldText('netSize', 'المساحة الصافية', 'plan', { suffix: 'م²', ph: '78' })}
       </div>
       <div class="calc-line" data-out="calcLoading"></div>
       <div data-out="netSuggest"></div>
