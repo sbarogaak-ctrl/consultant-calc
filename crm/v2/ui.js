@@ -196,6 +196,8 @@ function clientCardHTML(id) {
     '<div class="g"><div class="k">المنطقة</div><div class="v">' + esc(c.area || 'غير محدد') + '</div></div>' +
     '<div class="g"><div class="k">الميزانية</div><div class="v ltr">' + esc(budget) + '</div></div>' +
     '<div class="g wide"><div class="k">الكامبين</div><div class="v">' + esc(c.campaign || 'بدون كامبين') + '</div></div>' +
+    ((c.project || c.unit || c.price) ? '<div class="g"><div class="k">المشروع / الوحدة</div><div class="v">' + esc([c.project, c.unit].filter(Boolean).join(' · ') || '—') + '</div></div>' +
+      '<div class="g"><div class="k">السعر</div><div class="v ltr">' + (c.price ? money(c.price) + ' جنيه' : '—') + '</div></div>' : '') +
     '<div class="g wide"><div class="k">آخر تواصل</div><div class="v">' + esc(lc ? fmt(lc) : 'لسه ما اتواصلش') + '</div></div>' +
     '<div class="g wide"><div class="k">المتابعة الجاية</div><div class="v">' + esc(nf ? fmt(nf) : 'من غير متابعة') + '</div></div>' +
     '</div></div>';
