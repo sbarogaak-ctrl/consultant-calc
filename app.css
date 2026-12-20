@@ -1,0 +1,3 @@
+/* compatibility shim: older cached HTML still asks for ./app.css.
+   The real styles live in app-v12.css. */
+@import './app-v12.css';

@@ -1,4 +1,4 @@
-const CACHE = 'calc-v12-1';
+const CACHE = 'calc-v12-2';
 const ASSETS = [
     "./index.html",
     "./app-v12.js",
