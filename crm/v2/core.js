@@ -169,6 +169,7 @@ function mapClient(r) {
     budgetTo: r.budget_max === '' ? null : Number(r.budget_max),
     campaign: r.campaign || '', stage: r.stage || 'new', owner: r.owner || '',
     team: r.team || '', note: r.note || '', createdAt: r.created_at || null,
+    project: r.project || '', unit: r.unit || '', price: r.price === '' ? null : Number(r.price),
     lastContact: null, nextFollow: null
   };
 }
