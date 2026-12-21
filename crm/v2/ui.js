@@ -83,7 +83,12 @@ function notifsHTML() {
   const late = list.filter((n) => n.kind === 'late' || n.kind === 'pull');
   const rest = list.filter((n) => n.kind !== 'late' && n.kind !== 'pull');
   let h = '<div class="sec"><h2>تنبيهات</h2><span class="c">' + list.length + ' · من السيرفر</span></div><div class="list">';
-  h += late.concat(rest).slice(0, 8).map(notifRowHTML).join('');
+  if (late.length) {
+    h += '<div class="sec" style="padding:2px 2px 4px"><h2 style="font-size:11.5px;color:var(--bad)">مستنيك إنت</h2></div>';
+    h += late.slice(0, 6).map(notifRowHTML).join('');
+    if (rest.length) h += '<div class="sec" style="padding:6px 2px 4px"><h2 style="font-size:11.5px;color:var(--cream-3)">باقي التنبيهات</h2></div>';
+  }
+  h += rest.slice(0, 6).map(notifRowHTML).join('');
   if (list.length > 8) h += '<div class="empty">و' + (list.length - 8) + ' كمان — افتح «العملاء» وفلتر «متأخر».</div>';
   h += '</div>';
   return h;
@@ -135,13 +140,25 @@ function teamHTML() {
   return h;
 }
 
-const FILTER = { q: '', stage: '', area: '', campaign: '', owner: '', due: '' };
+const FILTER = { q: '', stage: '', area: '', campaign: '', owner: '', due: '', act: '' };
 
 function filterMatch(c) {
   if (FILTER.q) {
     const q = FILTER.q.trim().toLowerCase();
-    const hay = [c.name, c.phone, c.note, c.campaign, c.area].join(' ').toLowerCase();
-    if (hay.indexOf(q) < 0) return false;
+    const hay = [c.name, c.phone, c.note, c.campaign, c.area, c.project, c.unit, c.price, c.owner]
+      .join(' ').toLowerCase();
+    const digits = q.replace(/\D+/g, '');
+    const hit = hay.indexOf(q) >= 0 || (digits.length > 2 && String(c.phone || '').replace(/\D+/g, '').indexOf(digits) >= 0);
+    if (!hit) return false;
+  }
+  if (FILTER.act) {
+    const lc = lastContactOf(c);
+    if (FILTER.act === 'none') { if (lc) return false; }
+    else {
+      const days = Number(FILTER.act);
+      if (!lc) return false;
+      if (Date.now() - new Date(lc).getTime() < days * 864e5) return false;
+    }
   }
   if (FILTER.stage && c.stage !== FILTER.stage) return false;
   if (FILTER.area && (c.area || '') !== FILTER.area) return false;
@@ -154,12 +171,17 @@ function filterMatch(c) {
 }
 
 function filteredClients() {
-  return visibleClients().filter(filterMatch).slice().sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
+  const rank = (c) => {
+    const nf = (c.dl && c.dl.next_follow) || nextFollowOf(c);
+    return nf ? new Date(nf).getTime() : Number.MAX_SAFE_INTEGER;
+  };
+  return visibleClients().filter(filterMatch).slice()
+    .sort((a, b) => (rank(a) - rank(b)) || (a.name || '').localeCompare(b.name || '', 'ar'));
 }
 
 function uniq(list) { const o = {}; list.forEach((v) => { if (v) o[v] = true; }); return Object.keys(o); }
 
-const DUE_AR = { late: 'متأخر', today: 'النهاردة', none: 'من غير متابعة' };
+const DUE_AR = { late: 'متأخر', today: 'النهاردة', none: 'من غير متابعة', '7': 'من غير نشاط ٧ أيام', '30': 'من غير نشاط ٣٠ يوم' };
 const STAGE_LABEL = (v) => (key === 'stage' ? stageOf(v) : DUE_AR[v] || v);
 function chipsRow(label, key, values) {
   const cur = FILTER[key];
@@ -175,14 +197,14 @@ function setFilter(key, value) {
 }
 
 function clearFilters() {
-  FILTER.q = ''; FILTER.stage = ''; FILTER.area = ''; FILTER.campaign = ''; FILTER.owner = ''; FILTER.due = '';
+  FILTER.q = ''; FILTER.stage = ''; FILTER.area = ''; FILTER.campaign = ''; FILTER.owner = ''; FILTER.due = ''; FILTER.act = '';
   render();
 }
 
 function clientsHTML() {
   const all = visibleClients();
   const list = filteredClients();
-  const active = ['q','stage','area','campaign','owner','due'].filter((k) => FILTER[k]).length;
+  const active = ['q','stage','area','campaign','owner','due','act'].filter((k) => FILTER[k]).length;
   const areas = uniq(all.map((c) => c.area));
   const camps = uniq(all.map((c) => c.campaign));
   const owners = uniq(all.map((c) => c.owner));
@@ -194,6 +216,7 @@ function clientsHTML() {
       (camps.length > 1 ? chipsRow('الكامبين', 'campaign', camps) : '') +
       ((me().role === 'tl' || me().role === 'manager' || me().role === 'admin') && owners.length > 1 ? chipsRow('المسؤول', 'owner', owners) : '') +
       chipsRow('المتابعة', 'due', ['late', 'today', 'none']) +
+      chipsRow('النشاط', 'act', ['7', '30', 'none']) +
       (active ? '<button class="chip clear" onclick="clearFilters()">مسح الفلاتر</button>' : '') +
       '<div class="frow" style="gap:8px;margin-top:6px">' +
         '<button class="chip" style="flex:1;justify-content:center" onclick="exportCSV()">تصدير CSV</button>' +
@@ -211,6 +234,7 @@ function filterLine() {
   if (FILTER.campaign) parts.push('الكامبين: ' + FILTER.campaign);
   if (FILTER.owner) parts.push('المسؤول: ' + FILTER.owner);
   if (FILTER.due) parts.push('المتابعة: ' + (DUE_AR[FILTER.due] || FILTER.due));
+  if (FILTER.act) parts.push('النشاط: ' + (DUE_AR[FILTER.act] || FILTER.act));
   const when = new Date().toLocaleString('ar-EG-u-nu-latn', { dateStyle: 'short', timeStyle: 'short' });
   return { text: (parts.length ? parts.join(' · ') : 'بدون فلتر'), when: when, who: S.me || '' };
 }
