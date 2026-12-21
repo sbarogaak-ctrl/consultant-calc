@@ -944,6 +944,270 @@ function reportsHTML() {
     </section>`;
 }
 
+/* ================= استيراد عملاء بالجملة (CSV / XLSX) ================= */
+const IMP_FIELDS = [
+    { k: 'name', ar: 'الاسم', req: true, hint: ['اسم', 'name', 'client', 'عميل'] },
+    { k: 'phone', ar: 'الموبايل', req: true, hint: ['موبايل', 'تليفون', 'هاتف', 'رقم', 'phone', 'mobile', 'tel'] },
+    { k: 'project', ar: 'المشروع', hint: ['مشروع', 'project', 'كمبوند', 'compound'] },
+    { k: 'unit', ar: 'الوحدة', hint: ['وحدة', 'unit'] },
+    { k: 'price', ar: 'السعر', hint: ['سعر', 'price', 'مبلغ'] },
+    { k: 'source', ar: 'المصدر', hint: ['مصدر', 'source', 'كامبين', 'campaign', 'اعلان', 'إعلان'] },
+    { k: 'owner', ar: 'المسؤول', hint: ['مسؤول', 'owner', 'agent', 'سيلز', 'sales'] },
+    { k: 'nextFollowUp', ar: 'تاريخ المتابعة', hint: ['متابعة', 'follow', 'date', 'تاريخ'] },
+    { k: 'notes', ar: 'ملاحظات', hint: ['ملاحظ', 'note', 'comment', 'تعليق'] }
+];
+const IMP = { rows: [], headers: [], map: {}, fileName: '', busy: false };
+
+function impReadFile(file) {
+    const name = String(file.name || '').toLowerCase();
+    if (name.endsWith('.csv') || name.endsWith('.txt')) return file.text().then((t) => impParseCsv(t));
+    if (name.endsWith('.xlsx') || name.endsWith('.xls')) return impReadXlsx(file);
+    return Promise.reject(new Error('الملف لازم يكون CSV أو Excel (xlsx)'));
+}
+
+function impParseCsv(text) {
+    let t = String(text || '').replace(/^\uFEFF/, '');
+    const firstLine = t.split(/\r?\n/)[0] || '';
+    const counts = [[',', (firstLine.match(/,/g) || []).length], [';', (firstLine.match(/;/g) || []).length], ['\t', (firstLine.match(/\t/g) || []).length]];
+    counts.sort((a, b) => b[1] - a[1]);
+    const sep = counts[0][1] > 0 ? counts[0][0] : ',';
+    const rows = [];
+    let row = [], cell = '', q = false;
+    for (let i = 0; i < t.length; i++) {
+        const ch = t[i];
+        if (q) {
+            if (ch === '"') { if (t[i + 1] === '"') { cell += '"'; i++; } else q = false; }
+            else cell += ch;
+        } else if (ch === '"') q = true;
+        else if (ch === sep) { row.push(cell); cell = ''; }
+        else if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+        else if (ch !== '\r') cell += ch;
+    }
+    if (cell.length || row.length) { row.push(cell); rows.push(row); }
+    return rows.filter((r) => r.some((c) => String(c).trim() !== ''));
+}
+
+async function impInflate(bytes) {
+    if (typeof DecompressionStream === 'undefined') throw new Error('المتصفح ده مش بيدعم فك ضغط xlsx — استخدم CSV');
+    const ds = new DecompressionStream('deflate-raw');
+    const stream = new Blob([bytes]).stream().pipeThrough(ds);
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+async function impReadXlsx(file) {
+    const buf = new Uint8Array(await file.arrayBuffer());
+    const dv = new DataView(buf.buffer);
+    let eocd = -1;
+    for (let i = buf.length - 22; i >= 0 && i > buf.length - 66000; i--) {
+        if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error('الملف مش xlsx صالح');
+    const total = dv.getUint16(eocd + 10, true);
+    let off = dv.getUint32(eocd + 16, true);
+    const files = {};
+    for (let n = 0; n < total; n++) {
+        if (dv.getUint32(off, true) !== 0x02014b50) break;
+        const method = dv.getUint16(off + 10, true);
+        const csize = dv.getUint32(off + 20, true);
+        const nameLen = dv.getUint16(off + 28, true);
+        const extraLen = dv.getUint16(off + 30, true);
+        const cmtLen = dv.getUint16(off + 32, true);
+        const lho = dv.getUint32(off + 42, true);
+        const name = new TextDecoder().decode(buf.subarray(off + 46, off + 46 + nameLen));
+        files[name] = { method, csize, lho };
+        off += 46 + nameLen + extraLen + cmtLen;
+    }
+    const readEntry = async (name) => {
+        const f = files[name];
+        if (!f) return null;
+        const lnameLen = dv.getUint16(f.lho + 26, true);
+        const lextraLen = dv.getUint16(f.lho + 28, true);
+        const start = f.lho + 30 + lnameLen + lextraLen;
+        const raw = buf.subarray(start, start + f.csize);
+        const bytes = f.method === 0 ? raw : await impInflate(raw);
+        return new TextDecoder().decode(bytes);
+    };
+    const shared = [];
+    const ssXml = await readEntry('xl/sharedStrings.xml');
+    if (ssXml) {
+        const doc = new DOMParser().parseFromString(ssXml, 'application/xml');
+        doc.querySelectorAll('si').forEach((si) => {
+            shared.push(Array.from(si.querySelectorAll('t')).map((t) => t.textContent).join(''));
+        });
+    }
+    const sheetName = Object.keys(files).find((n) => /^xl\/worksheets\/sheet1\.xml$/.test(n)) || Object.keys(files).find((n) => /^xl\/worksheets\/.*\.xml$/.test(n));
+    if (!sheetName) throw new Error('مفيش شيت جوه الملف');
+    const doc = new DOMParser().parseFromString(await readEntry(sheetName), 'application/xml');
+    const rows = [];
+    doc.querySelectorAll('row').forEach((r) => {
+        const cells = [];
+        r.querySelectorAll('c').forEach((c) => {
+            const ref = c.getAttribute('r') || '';
+            const col = ref.replace(/[0-9]/g, '');
+            let idx = 0;
+            for (let i = 0; i < col.length; i++) idx = idx * 26 + (col.charCodeAt(i) - 64);
+            idx -= 1;
+            const t = c.getAttribute('t');
+            const v = c.querySelector('v');
+            let val = '';
+            if (t === 's' && v) val = shared[Number(v.textContent)] || '';
+            else if (t === 'inlineStr') val = Array.from(c.querySelectorAll('t')).map((x) => x.textContent).join('');
+            else if (v) val = v.textContent;
+            while (cells.length < idx) cells.push('');
+            cells[idx] = val;
+        });
+        if (cells.some((x) => String(x).trim() !== '')) rows.push(cells);
+    });
+    return rows;
+}
+
+function impGuessMap(headers) {
+    const map = {}, used = {};
+    IMP_FIELDS.forEach((f) => {
+        for (let i = 0; i < headers.length; i++) {
+            if (used[i]) continue;
+            const h = norm(String(headers[i] || ''));
+            if (!h) continue;
+            if (f.hint.some((k) => h.indexOf(norm(k)) > -1)) { map[f.k] = i; used[i] = true; return; }
+        }
+    });
+    return map;
+}
+
+function impNormPhone(v) {
+    let d = digitsOnly(String(v || ''));
+    if (!d) return '';
+    if (d.indexOf('0020') === 0) d = d.slice(4);
+    if (d.indexOf('20') === 0 && d.length > 10) d = '0' + d.slice(2);
+    if (d.length === 9 && d[0] === '1') d = '0' + d;
+    return d;
+}
+
+function impNormDate(v) {
+    const s = String(v || '').trim();
+    if (!s) return '';
+    if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+    const m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);
+    if (m) {
+        let y = Number(m[3]); if (y < 100) y += 2000;
+        return y + '-' + String(Number(m[2])).padStart(2, '0') + '-' + String(Number(m[1])).padStart(2, '0');
+    }
+    const d = new Date(s);
+    if (!isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+    return '';
+}
+
+function impAnalyze() {
+    const body = IMP.rows.slice(1);
+    const seen = {};
+    const out = { ok: [], dup: [], bad: [] };
+    S.data.clients.forEach((c) => { const p = impNormPhone(c.phone); if (p) seen[p] = c.name || 'موجود'; });
+    body.forEach((r, i) => {
+        const g = (k) => (IMP.map[k] != null ? String(r[IMP.map[k]] == null ? '' : r[IMP.map[k]]).trim() : '');
+        const name = g('name');
+        const phone = impNormPhone(g('phone'));
+        const rec = { row: i + 2, name, phone, raw: r };
+        if (!name || !phone) { rec.why = !name ? 'مفيش اسم' : 'مفيش موبايل'; out.bad.push(rec); return; }
+        if (phone.length < 8) { rec.why = 'رقم قصير'; out.bad.push(rec); return; }
+        if (seen[phone]) { rec.why = 'مكرر: ' + seen[phone]; out.dup.push(rec); return; }
+        seen[phone] = name;
+        out.ok.push(rec);
+    });
+    return out;
+}
+
+function impPreviewHtml(a) {
+    return `
+    <div class="rows" style="margin-top:10px">
+      <div class="row"><span class="lab">هيتضاف</span><span class="val">${a.ok.length}</span></div>
+      <div class="row"><span class="lab">مكرر (مش هيتضاف)</span><span class="val">${a.dup.length}</span></div>
+      <div class="row"><span class="lab">ناقص (مرفوض)</span><span class="val">${a.bad.length}</span></div>
+    </div>
+    ${a.dup.length ? `<details style="margin-top:8px"><summary>المكرر (${a.dup.length})</summary>${a.dup.slice(0, 30).map((d) => `<div class="li-sub">سطر ${d.row} · ${esc(d.name)} · ${esc(d.phone)} — ${esc(d.why)}</div>`).join('')}</details>` : ''}
+    ${a.bad.length ? `<details style="margin-top:8px"><summary>المرفوض (${a.bad.length})</summary>${a.bad.slice(0, 30).map((d) => `<div class="li-sub">سطر ${d.row} · ${esc(d.name || '(بدون اسم)')} — ${esc(d.why)}</div>`).join('')}</details>` : ''}
+    ${a.ok.length ? `<div style="margin-top:10px"><button class="btn primary block" data-act="impDo">استورد ${a.ok.length} عميل</button></div>` : ''}`;
+}
+
+function impRender() {
+    const box = $('#impOut');
+    if (!box) return;
+    const opts = (sel) => '<option value="">—</option>' + IMP.headers.map((h, i) => `<option value="${i}" ${Number(sel) === i ? 'selected' : ''}>${esc(h || ('عمود ' + (i + 1)))}</option>`).join('');
+    box.innerHTML = `
+      <div class="field-grid" style="margin-top:8px">
+        ${IMP_FIELDS.map((f) => `<div class="field"><label class="field-label">${f.ar}${f.req ? ' *' : ''}</label>
+          <span class="input-wrap"><select class="sel" data-imp="${f.k}">${opts(IMP.map[f.k])}</select></span></div>`).join('')}
+      </div>
+      ${impPreviewHtml(impAnalyze())}`;
+    box.querySelectorAll('[data-imp]').forEach((s) => {
+        s.onchange = () => {
+            IMP.map[s.dataset.imp] = s.value === '' ? null : Number(s.value);
+            impRender();
+        };
+    });
+}
+
+function impOpen() {
+    openSheet('استيراد عملاء', `
+      <p class="hint-line">CSV أو Excel من الجهاز. الأعمدة بتتطابق تلقائي — عدّلها قبل ما تستورد.</p>
+      <div class="field"><label class="field-label">الملف</label>
+        <input type="file" id="impFile" accept=".csv,.xlsx,.xls,text/csv" /></div>
+      <div id="impOut"></div>`);
+    setTimeout(() => {
+        const inp = $('#impFile');
+        if (!inp) return;
+        inp.onchange = () => {
+            const f = inp.files && inp.files[0];
+            if (!f) return;
+            const box = $('#impOut');
+            box.innerHTML = '<p class="hint-line">بيقرا الملف…</p>';
+            impReadFile(f).then((rows) => {
+                if (!rows.length) { box.innerHTML = '<p class="hint-line">الملف فاضي.</p>'; return; }
+                IMP.rows = rows;
+                IMP.headers = rows[0].map((h) => String(h || '').trim());
+                IMP.fileName = f.name;
+                IMP.map = impGuessMap(IMP.headers);
+                impRender();
+            }).catch((e) => {
+                box.innerHTML = '<p class="hint-line">' + esc((e && e.message) || 'مقدرتش أقرا الملف') + '</p>';
+            });
+        };
+    }, 30);
+}
+
+async function impDo() {
+    if (IMP.busy) return;
+    const a = impAnalyze();
+    if (!a.ok.length) { toast('مفيش صفوف صالحة'); return; }
+    IMP.busy = true;
+    const t0 = Date.now();
+    let done = 0;
+    for (const r of a.ok) {
+        const g = (k) => (IMP.map[k] != null ? String(r.raw[IMP.map[k]] == null ? '' : r.raw[IMP.map[k]]).trim() : '');
+        const obj = {
+            id: uid('cl'), name: r.name, phone: r.phone, areas: [], types: [],
+            budgetFrom: '', budgetTo: '',
+            project: g('project'), unitName: g('unit'), price: g('price') ? digitsOnly(g('price')) : '',
+            source: g('source'), notes: g('notes'), stage: 'new',
+            nextFollowUp: impNormDate(g('nextFollowUp')),
+            createdAt: Date.now(), updatedAt: Date.now(), interests: []
+        };
+        try { await DB.put('clients', obj); S.data.clients.push(obj); done++; } catch (e) {}
+    }
+    IMP.busy = false;
+    afterChange();
+    render();
+    closeSheet();
+    const secs = ((Date.now() - t0) / 1000).toFixed(1);
+    openSheet('نتيجة الاستيراد', `
+      <div class="rows">
+        <div class="row"><span class="lab">اتضاف</span><span class="val">${done}</span></div>
+        <div class="row"><span class="lab">مكرر</span><span class="val">${a.dup.length}</span></div>
+        <div class="row"><span class="lab">مرفوض</span><span class="val">${a.bad.length}</span></div>
+        <div class="row"><span class="lab">الوقت</span><span class="val">${secs} ثانية</span></div>
+      </div>
+      <p class="hint-line">الملف: ${esc(IMP.fileName)}</p>`);
+}
+
 function clientsHTML() {
     const q = S.ui.q.trim();
     const stage = S.ui.stage;
@@ -972,6 +1236,7 @@ function clientsHTML() {
             ? `<div class="empty">مفيش عملاء بالفلتر ده.<br>جرّب «الكل» أو غيّر البحث.</div>`
             : `<div class="empty">مفيش عملاء لسه.<br>ابدأ بزرار «عميل جديد» تحت.</div>`)}
     ${hubCards()}
+    <div class="actions" style="margin:10px 16px 0"><button class="btn ghost block" data-act="impOpen">استيراد من ملف (CSV / Excel)</button></div>
     <button class="fab" data-act="newClient"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 5v14M5 12h14"/></svg>عميل جديد</button>`;
 }
 
@@ -2391,6 +2656,8 @@ function onClick(e) {
         case 'closeSheet': closeSheet(); break;
         case 'toggleLang': toggleLang(); break;
         case 'openSettings': openSettings(); break;
+        case 'impOpen': impOpen(); break;
+        case 'impDo': impDo(); break;
         case 'saveCode': saveCode(); break;
         case 'confirmRecovery': confirmRecovery(); break;
         case 'copyRecovery': copyRecovery(); break;
