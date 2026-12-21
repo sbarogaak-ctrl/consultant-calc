@@ -46,6 +46,7 @@ function todayHTML() {
   });
   let h = headerHTML('النهاردة', 'كل اللي محتاج منك دلوقتي');
   h += notifyCardHTML();
+  h += installCardHTML();
   h += notifsHTML();
   h += '<div class="kpis">' +
     '<div class="kpi bad"><div class="n">' + due.length + '</div><div class="l">متابعة متأخرة</div></div>' +
@@ -75,6 +76,50 @@ function notifRowHTML(n) {
     esc(n.name || '') + '</div><div class="meta"><span>' + esc(sub) + '</span></div></div>' +
     '<span class="pill ' + (n.kind === 'late' || n.kind === 'pull' ? 'late' : n.kind === 'today' ? 'today' : '') + '">' +
     esc(NOTIF_AR[n.kind] || n.kind) + '</span></div>';
+}
+
+/* ---------- تسطيب التطبيق على الموبايل (PWA) ---------- */
+let INSTALL_PROMPT = null;
+if (window.addEventListener) {
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    INSTALL_PROMPT = e;
+    try { render(); } catch (err) {}
+  });
+  window.addEventListener('appinstalled', () => { INSTALL_PROMPT = null; });
+}
+function isStandalone() {
+  try {
+    return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+      window.navigator.standalone === true;
+  } catch (e) { return false; }
+}
+function installCardHTML() {
+  if (isStandalone()) return '';
+  return '<div class="ncard inst">' +
+    '<div class="nc-t">سطّب التطبيق على موبايلك</div>' +
+    '<div class="nc-s">أيقونة على الشاشة، بيفتح ملء الشاشة، وبيشتغل من غير نت على آخر بيانات.</div>' +
+    '<div class="inst-row">' +
+      '<button class="btn nc-b" onclick="doInstall()">تسطيب</button>' +
+      '<button class="chip nc-mini" onclick="toggleSteps()">إزاي؟</button>' +
+    '</div>' +
+    '<div class="inst-steps" id="instSteps" style="display:none">' +
+      '<div><b>أندرويد (كروم):</b> من الزرار اللي فوق، أو: قائمة ⋮ ← «إضافة إلى الشاشة الرئيسية» ← «تثبيت».</div>' +
+      '<div><b>آيفون (سفاري):</b> زرار المشاركة ← «إضافة إلى الشاشة الرئيسية» ← «إضافة».</div>' +
+      '<div>بعد التسطيب افتحه من الأيقونة، وفعّل الإشعارات من تاب «النهاردة».</div>' +
+    '</div></div>';
+}
+function toggleSteps() {
+  const el = document.getElementById('instSteps');
+  if (el) el.style.display = (el.style.display === 'none' ? 'block' : 'none');
+}
+function doInstall() {
+  if (INSTALL_PROMPT && INSTALL_PROMPT.prompt) {
+    INSTALL_PROMPT.prompt();
+    INSTALL_PROMPT = null;
+    return;
+  }
+  toggleSteps();
 }
 
 /* ---------- إشعارات المتصفح ---------- */
