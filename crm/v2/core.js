@@ -148,6 +148,16 @@ function nextFollowOf(c) {
   return (a && a.nextFollow) || c.nextFollow || null;
 }
 function followState(c) {
+  const dl = c.dl;
+  if (dl && dl.state) {
+    if (dl.state === 'late' || dl.state === 'pull') return { cls: 'late', label: 'متأخر · ' + fmt(dl.next_follow) };
+    if (dl.next_follow) {
+      const d = new Date(dl.next_follow);
+      if (d.toDateString() === new Date().toDateString()) return { cls: 'today', label: 'النهاردة · ' + fmt(dl.next_follow) };
+      return { cls: '', label: fmt(dl.next_follow) };
+    }
+    return { cls: '', label: 'من غير متابعة' };
+  }
   const nf = nextFollowOf(c);
   if (!nf) return { cls: '', label: 'من غير متابعة' };
   const d = new Date(nf), t = new Date();
@@ -197,6 +207,16 @@ function hydrateMerge(d) {
     me: (DB2.user() && DB2.user().name) || S.me
   });
   st.teams = (d.scope && d.scope.teams) || S.teams || TEAMS;
+  applyServer(d, st);
+  return st;
+}
+
+/* المهل والتنبيهات بتيجي محسوبة من السيرفر — بنعلّقها على العميل */
+function applyServer(d, st) {
+  const dl = {};
+  ((d && d.deadlines) || []).forEach((x) => { dl[String(x.client_id)] = x; });
+  st.clients.forEach((c) => { const x = dl[String(c.id)]; if (x) c.dl = x; });
+  st.notifs = (d && d.notifs) || st.notifs || [];
   return st;
 }
 
@@ -211,6 +231,7 @@ function hydrate(d) {
     me: (DB2.user() && DB2.user().name) || S.me
   });
   st.teams = (d.scope && d.scope.teams) || TEAMS;
+  applyServer(d, st);
   return st;
 }
 
