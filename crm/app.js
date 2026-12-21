@@ -5,7 +5,7 @@
 import * as DB from './db.js';
 import { planCalc, num, isoDate } from '../calc-engine.js';
 import * as SYNC from './sync.js';
-import * as I18N from './i18n.js';
+import * as I18N from './i18n.js?v=896566';
 import {
     AREAS, TYPES, STAGES, UNIT_STATUS, PURPOSES, PAY_METHODS, TOUCH_TYPES,
     typeLabel, stageLabel, parseQuery, chipsFor, filterUnits, norm,
@@ -668,7 +668,8 @@ function renderScreen() {
     if (S.lock.mode !== 'open') { $('#app').innerHTML = lockHTML(); return; }
     const r = S.route;
     let body = '';
-    if (r === 'home' || r === 'today') body = todayHTML();
+    if (r === 'home') body = homeHTML();
+    else if (r === 'today') body = todayHTML();
     else if (r === 'team') body = teamHTML();
     else if (r === 'reports') body = reportsHTML();
     else if (r === 'clients') body = clientsHTML();
@@ -676,7 +677,7 @@ function renderScreen() {
     else if (r === 'match') body = matchHTML();
     else if (r === 'search') body = searchHTML();
     else if (r === 'calc') body = calcHTML();
-    else body = todayHTML();
+    else body = homeHTML();
     $('#app').innerHTML = headerHTML() + body + tabbarHTML();
     if (r === 'calc') { bindCalcToggles(); updateCalcOut(); }
     I18N.apply($('#app'));
@@ -889,7 +890,7 @@ function hubCards() {
     <section class="card">
       <div class="card-head"><h2 class="card-title">أدوات</h2><span class="card-hint">زي ما هي</span></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button class="btn ghost" data-nav="units">الوحدات · ${S.data.units.length}</button>
+        <button class="btn ghost" data-nav="units">الوحدات</button>
         <button class="btn ghost" data-nav="match">المطابقة</button>
       </div>
     </section>`;
