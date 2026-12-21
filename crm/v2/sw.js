@@ -3,7 +3,7 @@
    - الإشعارات زي ما هي.
    - البوابة (Apps Script) والشبكة الخارجية: نت بس — مفيش تخزين لبيانات العملاء هنا.
    مهم: لو غيّرت أي ملف من ملفات التطبيق، غيّر رقم CACHE_VERSION عشان الموبايل ياخد النسخة الجديدة. */
-const CACHE_VERSION = 'crm-v2-shell-5';
+const CACHE_VERSION = 'crm-v2-shell-6';
 const SHELL = [
   './',
   './index.html',
