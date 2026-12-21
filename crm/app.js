@@ -5,7 +5,7 @@
 import * as DB from './db.js';
 import { planCalc, num, isoDate } from '../calc-engine.js';
 import * as SYNC from './sync.js';
-import * as I18N from './i18n.js?v=896695';
+import * as I18N from './i18n.js?v=896936';
 import {
     AREAS, TYPES, STAGES, UNIT_STATUS, PURPOSES, PAY_METHODS, TOUCH_TYPES,
     typeLabel, stageLabel, parseQuery, chipsFor, filterUnits, norm,
@@ -958,6 +958,7 @@ const IMP_FIELDS = [
     { k: 'notes', ar: 'ملاحظات', hint: ['ملاحظ', 'note', 'comment', 'تعليق'] }
 ];
 const IMP = { rows: [], headers: [], map: {}, fileName: '', busy: false };
+const IMP_T = (ar, en) => (window.I18N && I18N.isEn && I18N.isEn() ? en : ar);
 
 function impReadFile(file) {
     const name = String(file.name || '').toLowerCase();
@@ -1108,9 +1109,9 @@ function impAnalyze() {
         const name = g('name');
         const phone = impNormPhone(g('phone'));
         const rec = { row: i + 2, name, phone, raw: r };
-        if (!name || !phone) { rec.why = !name ? 'مفيش اسم' : 'مفيش موبايل'; out.bad.push(rec); return; }
-        if (phone.length < 8) { rec.why = 'رقم قصير'; out.bad.push(rec); return; }
-        if (seen[phone]) { rec.why = 'مكرر: ' + seen[phone]; out.dup.push(rec); return; }
+        if (!name || !phone) { rec.why = !name ? IMP_T('مفيش اسم', 'no name') : IMP_T('مفيش موبايل', 'no mobile'); out.bad.push(rec); return; }
+        if (phone.length < 8) { rec.why = IMP_T('رقم قصير', 'number too short'); out.bad.push(rec); return; }
+        if (seen[phone]) { rec.why = IMP_T('مكرر', 'duplicate') + ': ' + seen[phone]; out.dup.push(rec); return; }
         seen[phone] = name;
         out.ok.push(rec);
     });
@@ -1120,13 +1121,13 @@ function impAnalyze() {
 function impPreviewHtml(a) {
     return `
     <div class="rows" style="margin-top:10px">
-      <div class="row"><span class="lab">هيتضاف</span><span class="val">${a.ok.length}</span></div>
-      <div class="row"><span class="lab">مكرر (مش هيتضاف)</span><span class="val">${a.dup.length}</span></div>
-      <div class="row"><span class="lab">ناقص (مرفوض)</span><span class="val">${a.bad.length}</span></div>
+      <div class="row"><span class="lab">${IMP_T('هيتضاف', 'Will be added')}</span><span class="val">${a.ok.length}</span></div>
+      <div class="row"><span class="lab">${IMP_T('مكرر (مش هيتضاف)', 'Duplicate (skipped)')}</span><span class="val">${a.dup.length}</span></div>
+      <div class="row"><span class="lab">${IMP_T('ناقص (مرفوض)', 'Incomplete (rejected)')}</span><span class="val">${a.bad.length}</span></div>
     </div>
-    ${a.dup.length ? `<details style="margin-top:8px"><summary>المكرر (${a.dup.length})</summary>${a.dup.slice(0, 30).map((d) => `<div class="li-sub">سطر ${d.row} · ${esc(d.name)} · ${esc(d.phone)} — ${esc(d.why)}</div>`).join('')}</details>` : ''}
-    ${a.bad.length ? `<details style="margin-top:8px"><summary>المرفوض (${a.bad.length})</summary>${a.bad.slice(0, 30).map((d) => `<div class="li-sub">سطر ${d.row} · ${esc(d.name || '(بدون اسم)')} — ${esc(d.why)}</div>`).join('')}</details>` : ''}
-    ${a.ok.length ? `<div style="margin-top:10px"><button class="btn primary block" data-act="impDo">استورد ${a.ok.length} عميل</button></div>` : ''}`;
+    ${a.dup.length ? `<details style="margin-top:8px"><summary>${IMP_T('المكرر', 'Duplicates')} (${a.dup.length})</summary>${a.dup.slice(0, 30).map((d) => `<div class="li-sub">سطر ${d.row} · ${esc(d.name)} · ${esc(d.phone)} — ${esc(d.why)}</div>`).join('')}</details>` : ''}
+    ${a.bad.length ? `<details style="margin-top:8px"><summary>${IMP_T('الصفوف المرفوضة', 'Rejected rows')} (${a.bad.length})</summary>${a.bad.slice(0, 30).map((d) => `<div class="li-sub">سطر ${d.row} · ${esc(d.name || '(بدون اسم)')} — ${esc(d.why)}</div>`).join('')}</details>` : ''}
+    ${a.ok.length ? `<div style="margin-top:10px"><button class="btn primary block" data-act="impDo">${IMP_T('استورد', 'Import')} ${a.ok.length}</button></div>` : ''}`;
 }
 
 function impRender() {
@@ -1148,9 +1149,9 @@ function impRender() {
 }
 
 function impOpen() {
-    openSheet('استيراد عملاء', `
-      <p class="hint-line">CSV أو Excel من الجهاز. الأعمدة بتتطابق تلقائي — عدّلها قبل ما تستورد.</p>
-      <div class="field"><label class="field-label">الملف</label>
+    openSheet(IMP_T('استيراد عملاء', 'Import clients'), `
+      <p class="hint-line">${IMP_T('CSV أو Excel من الجهاز. الأعمدة بتتطابق تلقائي — عدّلها قبل ما تستورد.', 'CSV or Excel from this device. Columns are matched automatically - adjust them before importing.')}</p>
+      <div class="field"><label class="field-label">${IMP_T('الملف', 'File')}</label>
         <input type="file" id="impFile" accept=".csv,.xlsx,.xls,text/csv" /></div>
       <div id="impOut"></div>`);
     setTimeout(() => {
@@ -1160,16 +1161,16 @@ function impOpen() {
             const f = inp.files && inp.files[0];
             if (!f) return;
             const box = $('#impOut');
-            box.innerHTML = '<p class="hint-line">بيقرا الملف…</p>';
+            box.innerHTML = '<p class="hint-line">' + IMP_T('بيقرا الملف…', 'Reading the file…') + '</p>';
             impReadFile(f).then((rows) => {
-                if (!rows.length) { box.innerHTML = '<p class="hint-line">الملف فاضي.</p>'; return; }
+                if (!rows.length) { box.innerHTML = '<p class="hint-line">' + IMP_T('الملف فاضي.', 'The file is empty.') + '</p>'; return; }
                 IMP.rows = rows;
                 IMP.headers = rows[0].map((h) => String(h || '').trim());
                 IMP.fileName = f.name;
                 IMP.map = impGuessMap(IMP.headers);
                 impRender();
             }).catch((e) => {
-                box.innerHTML = '<p class="hint-line">' + esc((e && e.message) || 'مقدرتش أقرا الملف') + '</p>';
+                box.innerHTML = '<p class="hint-line">' + esc((e && e.message) || IMP_T('مقدرتش أقرا الملف', 'Could not read the file')) + '</p>';
             });
         };
     }, 30);
@@ -1178,7 +1179,7 @@ function impOpen() {
 async function impDo() {
     if (IMP.busy) return;
     const a = impAnalyze();
-    if (!a.ok.length) { toast('مفيش صفوف صالحة'); return; }
+    if (!a.ok.length) { toast(IMP_T('مفيش صفوف صالحة', 'No valid rows')); return; }
     IMP.busy = true;
     const t0 = Date.now();
     let done = 0;
@@ -1199,14 +1200,14 @@ async function impDo() {
     render();
     closeSheet();
     const secs = ((Date.now() - t0) / 1000).toFixed(1);
-    openSheet('نتيجة الاستيراد', `
+    openSheet(IMP_T('نتيجة الاستيراد', 'Import result'), `
       <div class="rows">
-        <div class="row"><span class="lab">اتضاف</span><span class="val">${done}</span></div>
-        <div class="row"><span class="lab">مكرر</span><span class="val">${a.dup.length}</span></div>
-        <div class="row"><span class="lab">مرفوض</span><span class="val">${a.bad.length}</span></div>
-        <div class="row"><span class="lab">الوقت</span><span class="val">${secs} ثانية</span></div>
+        <div class="row"><span class="lab">${IMP_T('اتضاف', 'Added')}</span><span class="val">${done}</span></div>
+        <div class="row"><span class="lab">${IMP_T('مكرر', 'Duplicates')}</span><span class="val">${a.dup.length}</span></div>
+        <div class="row"><span class="lab">${IMP_T('مرفوض', 'Rejected')}</span><span class="val">${a.bad.length}</span></div>
+        <div class="row"><span class="lab">${IMP_T('الوقت', 'Time')}</span><span class="val">${secs} ${IMP_T('ثانية', 's')}</span></div>
       </div>
-      <p class="hint-line">الملف: ${esc(IMP.fileName)}</p>`);
+      <p class="hint-line">${IMP_T('الملف', 'File')}: ${esc(IMP.fileName)}</p>`);
 }
 
 function clientsHTML() {
