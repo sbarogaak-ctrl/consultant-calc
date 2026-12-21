@@ -180,6 +180,7 @@ function mapClient(r) {
     campaign: r.campaign || '', stage: r.stage || 'new', owner: r.owner || '',
     team: r.team || '', note: r.note || '', createdAt: r.created_at || null,
     project: r.project || '', unit: r.unit || '', price: r.price === '' ? null : Number(r.price),
+    source: r.source || '',
     lastContact: null, nextFollow: null
   };
 }
