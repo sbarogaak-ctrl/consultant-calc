@@ -5,7 +5,7 @@
 import * as DB from './db.js';
 import { planCalc, num, isoDate } from '../calc-engine.js';
 import * as SYNC from './sync.js';
-import * as I18N from './i18n.js?v=896936';
+import * as I18N from './i18n.js?v=897168';
 import {
     AREAS, TYPES, STAGES, UNIT_STATUS, PURPOSES, PAY_METHODS, TOUCH_TYPES,
     typeLabel, stageLabel, parseQuery, chipsFor, filterUnits, norm,
@@ -958,7 +958,7 @@ const IMP_FIELDS = [
     { k: 'notes', ar: 'ملاحظات', hint: ['ملاحظ', 'note', 'comment', 'تعليق'] }
 ];
 const IMP = { rows: [], headers: [], map: {}, fileName: '', busy: false };
-const IMP_T = (ar, en) => (window.I18N && I18N.isEn && I18N.isEn() ? en : ar);
+const IMP_T = (ar, en) => (I18N.isEn() ? en : ar);
 
 function impReadFile(file) {
     const name = String(file.name || '').toLowerCase();
