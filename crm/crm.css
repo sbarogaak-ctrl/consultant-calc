@@ -318,3 +318,15 @@ html[dir="ltr"] .sheet-head{gap:10px}
 .tab{width:100%!important;justify-content:center!important;min-width:0!important}
 .tab span{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;text-align:center}
 .tab[aria-current="page"]::before{left:50%!important;transform:translateX(-50%)!important}
+
+/* ===== Impeccable audit pass: focus, touch targets, legibility ===== */
+:focus-visible{outline:2px solid var(--gold-2);outline-offset:2px;border-radius:8px}
+.btn:focus-visible,.tab:focus-visible,.f:focus-visible,.icon-btn:focus-visible,.li:focus-visible{outline:2px solid var(--gold-2);outline-offset:2px}
+.icon-btn{position:relative}
+.icon-btn::after{content:"";position:absolute;inset:-4px;border-radius:12px}
+.tab{position:relative}
+.tab::after{content:"";position:absolute;inset:-2px 0;border-radius:10px}
+.seg button,.f{position:relative}
+.seg button::after,.f::after{content:"";position:absolute;inset:-3px 0;border-radius:10px}
+.tab{font-size:10px!important}
+.li:focus-visible{outline-offset:-2px}
