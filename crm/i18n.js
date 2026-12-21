@@ -8,8 +8,8 @@
 
 const LANG_KEY = 'crm.lang';
 const AR = /[\u0600-\u06FF]/;
-let lang = 'ar';
-try { if (localStorage.getItem(LANG_KEY) === 'en') lang = 'en'; } catch (e) { /* وضع خاص */ }
+let lang = 'en';
+try { if (localStorage.getItem(LANG_KEY) === 'ar') lang = 'ar'; } catch (e) { /* وضع خاص */ }
 
 export const getLang = () => lang;
 export const isEn = () => lang === 'en';
@@ -206,6 +206,8 @@ const EN = {
     'المطابقة': 'Matching',
     'البحث': 'Search',
     'الحاسبة': 'Calculator',
+    'تقارير': 'Reports',
+    'أدوات': 'Tools',
     'حاسبة': 'Calculator',
     'الإعدادات': 'Settings',
     'إغلاق': 'Close',
@@ -943,3 +945,4 @@ export const misses = [];
 export function noteMiss(s) {
     if (misses.indexOf(s) === -1 && misses.length < 400) misses.push(s);
 }
+
