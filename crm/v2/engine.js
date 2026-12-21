@@ -16,6 +16,21 @@ const RULES = {
 
 function inWork(d) { return WORK.days.indexOf(d.getDay()) >= 0; }
 
+/* بكرة: نفس الميعاد لو جوّه مواعيد الشغل، وإلا أول الشغل */
+function nextWorkdaySameTime(fromISO) {
+  const d = new Date(fromISO);
+  d.setDate(d.getDate() + 1);
+  let guard = 0;
+  while (!inWork(d) && guard++ < 14) d.setDate(d.getDate() + 1);
+  if (d.getHours() < WORK.start) d.setHours(WORK.start, 0, 0, 0);
+  else if (d.getHours() >= WORK.end) {
+    d.setDate(d.getDate() + 1);
+    while (!inWork(d) && guard++ < 28) d.setDate(d.getDate() + 1);
+    d.setHours(WORK.start, 0, 0, 0);
+  }
+  return d.toISOString();
+}
+
 /* دقايق العمل بين وقتين */
 function workMinutesBetween(fromISO, toISO) {
   const from = new Date(fromISO), to = new Date(toISO);
