@@ -322,6 +322,7 @@ function clientsHTML() {
       '<div class="frow" style="gap:8px;margin-top:6px">' +
         '<button class="chip" style="flex:1;justify-content:center" onclick="exportCSV()">تصدير CSV</button>' +
         '<button class="chip" style="flex:1;justify-content:center" onclick="exportPDF()">تصدير PDF</button>' +
+        '<button class="chip" style="flex:1;justify-content:center" onclick="IMP.open()">استيراد ليدز</button>' +
       '</div>' +
     '</div>' +
     '<div class="list" id="rows">' + (list.length ? list.map(rowHTML).join('') : '<div class="empty">مفيش عميل مطابق للفلتر.</div>') + '</div>';
@@ -426,7 +427,7 @@ function clientCardHTML(id) {
     '<div class="g"><div class="k">الموبايل</div><div class="v ltr">' + esc(c.phone || '—') + '</div></div>' +
     '<div class="g"><div class="k">المنطقة</div><div class="v">' + esc(c.area || 'غير محدد') + '</div></div>' +
     '<div class="g"><div class="k">الميزانية</div><div class="v ltr">' + esc(budget) + '</div></div>' +
-    '<div class="g wide"><div class="k">الكامبين</div><div class="v">' + esc(c.campaign || 'بدون كامبين') + '</div></div>' +
+    '<div class="g wide"><div class="k">الكامبين</div><div class="v">' + esc(c.campaign || 'بدون كامبين') + (c.source ? ' · مصدر: ' + esc(c.source) : '') + '</div></div>' +
     ((c.project || c.unit || c.price) ? '<div class="g"><div class="k">المشروع / الوحدة</div><div class="v">' + esc([c.project, c.unit].filter(Boolean).join(' · ') || '—') + '</div></div>' +
       '<div class="g"><div class="k">السعر</div><div class="v ltr">' + (c.price ? money(c.price) + ' جنيه' : '—') + '</div></div>' : '') +
     '<div class="g wide"><div class="k">آخر تواصل</div><div class="v">' + esc(lc ? fmt(lc) : 'لسه ما اتواصلش') + '</div></div>' +
