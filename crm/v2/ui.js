@@ -276,7 +276,6 @@ function clientCardHTML(id) {
     '<a class="big call" href="tel:' + esc(c.phone) + '" onclick="logCall(\'' + c.id + '\')">اتصل</a>' +
     '<button class="big wa" onclick="waClient(\'' + c.id + '\')">واتساب</button>' +
     '<button class="big reply" onclick="openReply(\'' + c.id + '\')">رد وصل</button>' +
-    '<button class="big outside" onclick="sentOutside(\'' + c.id + '\')">نسخت وبعتّها من بره</button>' +
     '<button class="big log" onclick="openLog(\'' + c.id + '\')">+ سجّل أكشن</button></div>';
   h += '<div class="sec"><h2>سجل الأكشن</h2><span class="c">' + acts.length + ' · مش بيتعدل ولا بيتمسح</span></div>' +
     '<div class="tl">' + (acts.length ? acts.map(actHTML).join('') : '<div class="empty">مفيش نشاط مسجل لسه.</div>') + '</div>';
@@ -566,16 +565,6 @@ async function saveReply(clientId) {
     nextFollow: nf ? new Date(nf).toISOString() : addWorkMinutes(nowISO(), 1440)
   });
   closeSheet(); render();
-}
-
-async function sentOutside(clientId) {
-  const c = S.clients.find((x) => x.id === clientId);
-  if (!confirm('تسجل إنك نسخت الرسالة وبعتها من واتساب بتاعك؟')) return;
-  await addAction(clientId, {
-    type: 'whatsapp', result: '', note: 'اتنسخت واتبعتت من بره',
-    nextFollow: addWorkMinutes(nowISO(), 120)
-  });
-  render();
 }
 
 function newClient() {
