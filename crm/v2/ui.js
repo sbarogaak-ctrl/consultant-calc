@@ -13,6 +13,10 @@ function render() {
   document.querySelectorAll('.tabbar button').forEach((b) => {
     b.classList.toggle('on', !VIEW.clientId && b.dataset.tab === VIEW.tab);
     if (b.dataset.tab === 'team') b.style.display = canTeam() ? '' : 'none';
+    if (b.dataset.tab === 'today') {
+      const n = alertCount();
+      b.innerHTML = '<span class="i">◎</span>النهاردة' + (n ? '<span class="nbadge">' + n + '</span>' : '');
+    }
   });
   window.scrollTo(0, 0);
 }
@@ -41,6 +45,7 @@ function todayHTML() {
     return nf && new Date(nf) < new Date();
   });
   let h = headerHTML('النهاردة', 'كل اللي محتاج منك دلوقتي');
+  h += notifsHTML();
   h += '<div class="kpis">' +
     '<div class="kpi bad"><div class="n">' + due.length + '</div><div class="l">متابعة متأخرة</div></div>' +
     '<div class="kpi warn"><div class="n">' + today.length + '</div><div class="l">متابعة النهاردة</div></div>' +
@@ -51,6 +56,36 @@ function todayHTML() {
   if (today.length) h += '<div class="sec"><h2>النهاردة</h2><span class="c">' + today.length + '</span></div><div class="list">' + today.map(rowHTML).join('') + '</div>';
   if (fresh.length) h += '<div class="sec"><h2>لسه ما اتواصلش</h2><span class="c">' + fresh.length + '</span></div><div class="list">' + fresh.map(rowHTML).join('') + '</div>';
   if (!due.length && !today.length && !fresh.length) h += '<div class="empty">مفيش حاجة مستحقة. تمام.</div>';
+  return h;
+}
+
+const NOTIF_AR = { late: 'متأخر', pull: 'عدّى المهلة', today: 'مستحق النهاردة', nofollow: 'من غير متابعة', pool: 'في البول' };
+
+/* عدد التنبيهات اللي على التاب (المتأخر واللي عدّى المهلة) */
+function alertCount() {
+  return (S.notifs || []).filter((n) => n.kind === 'late' || n.kind === 'pull').length;
+}
+
+function notifRowHTML(n) {
+  const click = n.client_id ? ' onclick="openClient(\'' + n.client_id + '\')" style="cursor:pointer"' : '';
+  const when = n.when ? fmt(n.when) : '';
+  const sub = [n.owner, when, n.late_min ? ('متأخر ' + n.late_min + ' دقيقة عمل') : ''].filter(Boolean).join(' · ');
+  return '<div class="row notif"' + click + '><div class="main"><div class="nm" style="font-size:14px">' +
+    esc(n.name || '') + '</div><div class="meta"><span>' + esc(sub) + '</span></div></div>' +
+    '<span class="pill ' + (n.kind === 'late' || n.kind === 'pull' ? 'late' : n.kind === 'today' ? 'today' : '') + '">' +
+    esc(NOTIF_AR[n.kind] || n.kind) + '</span></div>';
+}
+
+/* التنبيهات محسوبة على السيرفر وجاية مع كل سحب */
+function notifsHTML() {
+  const list = (S.notifs || []);
+  if (!list.length) return '';
+  const late = list.filter((n) => n.kind === 'late' || n.kind === 'pull');
+  const rest = list.filter((n) => n.kind !== 'late' && n.kind !== 'pull');
+  let h = '<div class="sec"><h2>تنبيهات</h2><span class="c">' + list.length + ' · من السيرفر</span></div><div class="list">';
+  h += late.concat(rest).slice(0, 8).map(notifRowHTML).join('');
+  if (list.length > 8) h += '<div class="empty">و' + (list.length - 8) + ' كمان — افتح «العملاء» وفلتر «متأخر».</div>';
+  h += '</div>';
   return h;
 }
 
@@ -443,6 +478,19 @@ function baseReports() {
   repSection('التوزيع على السيلز', 'مين شايل كام', distRows);
 }
 
+/* تصدير التقرير PDF — بنقرا الأقسام من الشاشة نفسها ونرسمها على canvas */
+function exportReportPDF(which) {
+  if (!window.PDFX) { alert('التصدير مش محمّل — اعمل تحديث للصفحة'); return; }
+  const rootId = which === 'team' ? 'rep-team' : 'rep-base';
+  const sections = PDFX.collect(rootId);
+  if (!sections.length) { alert('مفيش بيانات في التقرير ده'); return; }
+  const title = which === 'team' ? 'تقرير التيم' : 'تقرير قاعدة العملاء';
+  const when = new Date().toLocaleString('ar-EG-u-nu-latn', { dateStyle: 'short', timeStyle: 'short' });
+  const sub = 'المستشار · ' + (S.me || '') + ' · ' + (REP.days ? 'آخر ' + REP.days + ' يوم' : 'كل الفترة') + ' · ' + when;
+  const blob = PDFX.render(title, sub, sections);
+  PDFX.download(blob, (which === 'team' ? 'team-report-' : 'base-report-') + new Date().toISOString().slice(0, 10) + '.pdf');
+}
+
 function reportsHTML() {
   const base = baseOfScope();
   const periods = [[7, 'أسبوع'], [30, 'شهر'], [0, 'كل الفترة']];
@@ -450,14 +498,18 @@ function reportsHTML() {
     '<div class="filters"><div class="frow"><span class="flabel">الفترة</span><div class="chips">' +
     periods.map(([d, ar]) => '<button class="chip' + (REP.days === d ? ' on' : '') + '" onclick="setPeriod(' + d + ')">' + ar + '</button>').join('') +
     '</div></div></div>';
-  const team = canTeam() ? teamReports() + groupReport('التيم — الكامبين', 'campaign') + groupReport('التيم — المنطقة', 'area') + complianceReport() : '';
-  return head + team +
-    '<div class="sec"><h2>قاعدة العملاء</h2><span class="c">مش أداء — العملاء نفسهم</span></div>' +
+  const team = canTeam() ? '<div id="rep-team">' + teamReports() + groupReport('التيم — الكامبين', 'campaign') + groupReport('التيم — المنطقة', 'area') + complianceReport() + '</div>' : '';
+  const pdfBar = '<div class="filters"><div class="frow" style="gap:8px">' +
+    (canTeam() ? '<button class="chip" style="flex:1;justify-content:center" onclick="exportReportPDF(\'team\')">تقرير التيم PDF</button>' : '') +
+    '<button class="chip" style="flex:1;justify-content:center" onclick="exportReportPDF(\'base\')">تقرير القاعدة PDF</button>' +
+    '</div></div>';
+  return head + pdfBar + team +
+    '<div id="rep-base"><div class="sec"><h2>قاعدة العملاء</h2><span class="c">مش أداء — العملاء نفسهم</span></div>' +
     groupReport('القاعدة — بالمنطقة', 'area') +
     groupReport('القاعدة — بالكامبين', 'campaign') +
     groupReport('القاعدة — بالمرحلة', 'stage', (k) => stageOf(k)) +
     groupReport('القاعدة — بشريحة الميزانية', 'budget') +
-    baseReports();
+    baseReports() + '</div>';
 }
 
 /* ---------- أحداث ---------- */
