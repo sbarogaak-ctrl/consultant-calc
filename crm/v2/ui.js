@@ -637,7 +637,7 @@ async function startFromServer() {
     if (d) { S = hydrate(d); DB2.saveSnapshot(d); }
     document.getElementById('tabbar').style.display = '';
     render();
-    DB2.flush().then((r) => { if (r && r.applied && r.applied.length) DB2.pull().then((x) => { if (x) { S = hydrate(x); render(); } }); }).catch(() => {});
+    DB2.flush().then((r) => { if (r && r.applied && r.applied.length) DB2.pull().then((x) => { if (x) { S = hydrateMerge(x); render(); } }); }).catch(() => {});
   } catch (e) {
     const snap = DB2.lastSnapshot();
     if (snap && snap.d) {
@@ -698,7 +698,7 @@ async function startFromServer() {
       try {
         await DB2.flush();
         const d = await DB2.pull();
-        if (d && (d.clients || []).length) { S = hydrate(d); render(); }
+        if (d && ((d.clients || []).length || (d.actions || []).length)) { S = hydrateMerge(d); render(); }
       } catch (e) {}
     }, 90000);
   }
