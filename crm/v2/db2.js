@@ -245,6 +245,16 @@
     return flush().then(function () { return pull(); });
   }
 
+  /* استيراد: قراءة شيت جوجل بلينك، ودفعة ليدز مرة واحدة */
+  function callSheet(id, gid) {
+    if (!token()) return Promise.reject(mkErr('auth'));
+    return call({ op: 'import.sheet', token: token(), sheet_id: id, gid: gid || '' }).then(function (d) { return d.csv; });
+  }
+  function importBulk(batch, rows) {
+    if (!token()) return Promise.reject(mkErr('auth'));
+    return call({ op: 'import.bulk', token: token(), batch: batch, rows: rows });
+  }
+
   function saveSnapshot(d) { ST.set(CFG.snapKey, { at: new Date().toISOString(), d: d }); }
   function lastSnapshot() { return lsGet(CFG.snapKey, null); }
   function pendingCount() { return queue().length; }
@@ -269,6 +279,7 @@
     enqueue: enqueue, flush: flush, pull: pull, fullPull: fullPull, sync: sync,
     pendingCount: pendingCount, newId: newId,
     saveSnapshot: saveSnapshot, lastSnapshot: lastSnapshot,
+    callSheet: callSheet, importBulk: importBulk,
     storageOK: function () { return ST.works(); },
     diag: diag
   };
