@@ -85,9 +85,8 @@ function notifyCardHTML() {
       '<div class="nc-s">المتصفح ده مش بيدعم الإشعارات. افتح اللينك من كروم أو سفاري على الموبايل.</div></div>';
   }
   if (p === 'granted') {
-    return '<div class="ncard on"><div class="nc-t">الإشعارات مفعّلة</div>' +
-      '<div class="nc-s">هيوصلك إشعار على الجهاز أول ما عميل يعدّي المهلة أو يستحق النهاردة.</div>' +
-      '<button class="chip nc-b" onclick="testNotify()">جرّب إشعار</button></div>';
+    return '<div class="ncard on row-oneline"><div class="nc-t">الإشعارات مفعّلة</div>' +
+      '<button class="chip nc-mini" onclick="testNotify()">جرّب إشعار</button></div>';
   }
   if (p === 'denied') {
     return '<div class="ncard bad"><div class="nc-t">الإشعارات مرفوضة</div>' +
@@ -101,10 +100,7 @@ function notifyCardHTML() {
 async function askNotify() {
   if (!window.NOTIFY) return;
   const r = await NOTIFY.request();
-  if (r === 'granted') {
-    await ensureSW();
-    NOTIFY.toast('الإشعارات اتفعّلت', 'أول ما عميل يعدّي المهلة هيوصلك إشعار على الجهاز.');
-  }
+  if (r === 'granted') await ensureSW();
   render();
   if (r === 'granted') NOTIFY.check(S.notifs || [], S.clients);
 }
