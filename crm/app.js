@@ -169,9 +169,6 @@ const ICON = {
 const TABS = [
     { r: 'home', t: 'الرئيسية', i: 'home' },
     { r: 'clients', t: 'العملاء', i: 'clients' },
-    { r: 'units', t: 'الوحدات', i: 'units' },
-    { r: 'match', t: 'المطابقة', i: 'match' },
-    { r: 'search', t: 'البحث', i: 'search' },
     { r: 'calc', t: 'الحاسبة', i: 'calc' },
     { r: 'reports', t: 'تقارير', i: 'calc' }
 ];
@@ -184,6 +181,7 @@ function headerHTML() {
         <span class="app-tag">عملاء · وحدات · متابعات</span>
       </div>
       <div class="header-actions">
+      <button class="icon-btn" data-nav="search" aria-label="البحث"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
       <button class="icon-btn lang-btn" data-act="toggleLang" aria-label="${I18N.isEn() ? 'Switch to Arabic' : 'Switch to English'}" title="${I18N.isEn() ? 'Switch to Arabic' : 'Switch to English'}">${I18N.isEn() ? 'ع' : 'EN'}</button>
       <button class="icon-btn" data-act="openSettings" aria-label="الإعدادات">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2 2 2 0 1 1-4 0 1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 4.6 15a2 2 0 1 1 0-4 1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 11.5 4.6a2 2 0 1 1 4 0 1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9 2 2 0 1 1 0 4 1.7 1.7 0 0 0-1 .5Z"/></svg>
@@ -670,8 +668,7 @@ function renderScreen() {
     if (S.lock.mode !== 'open') { $('#app').innerHTML = lockHTML(); return; }
     const r = S.route;
     let body = '';
-    if (r === 'home') body = homeHTML();
-    else if (r === 'today') body = todayHTML();
+    if (r === 'home' || r === 'today') body = todayHTML();
     else if (r === 'team') body = teamHTML();
     else if (r === 'reports') body = reportsHTML();
     else if (r === 'clients') body = clientsHTML();
@@ -679,7 +676,7 @@ function renderScreen() {
     else if (r === 'match') body = matchHTML();
     else if (r === 'search') body = searchHTML();
     else if (r === 'calc') body = calcHTML();
-    else body = homeHTML();
+    else body = todayHTML();
     $('#app').innerHTML = headerHTML() + body + tabbarHTML();
     if (r === 'calc') { bindCalcToggles(); updateCalcOut(); }
     I18N.apply($('#app'));
@@ -894,7 +891,6 @@ function hubCards() {
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn ghost" data-nav="units">الوحدات · ${S.data.units.length}</button>
         <button class="btn ghost" data-nav="match">المطابقة</button>
-        <button class="btn ghost" data-nav="search">البحث</button>
       </div>
     </section>`;
 }
@@ -937,6 +933,10 @@ function reportsHTML() {
       <div class="stat"><span class="k">محجوز ومباع</span><span class="v">${reservedCount()}</span></div>
     </div>
     <section class="card">
+      <div class="card-head"><h2 class="card-title">التيم — العملاء حسب المرحلة</h2><span class="card-hint">${all.length} عميل</span></div>
+      ${STAGES.map((s) => `<div class="row"><span class="lab">${esc(s.label)}</span><span class="val">${all.filter((c) => (c.stage || 'new') === s.id).length}</span></div>`).join('')}
+    </section>
+    <section class="card">
       <div class="card-head"><h2 class="card-title">الحاسبة</h2></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn ghost" data-nav="calc">افتح الحاسبة</button>
@@ -971,6 +971,7 @@ function clientsHTML() {
         : (S.data.clients.length
             ? `<div class="empty">مفيش عملاء بالفلتر ده.<br>جرّب «الكل» أو غيّر البحث.</div>`
             : `<div class="empty">مفيش عملاء لسه.<br>ابدأ بزرار «عميل جديد» تحت.</div>`)}
+    ${hubCards()}
     <button class="fab" data-act="newClient"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 5v14M5 12h14"/></svg>عميل جديد</button>`;
 }
 
