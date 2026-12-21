@@ -1,8 +1,11 @@
+let UNLOCKED = false;
+
 /* ============================================================
    المستشار CRM v2 — الواجهة (الجزء الأول: كارت العميل + سجل الأكشن)
    ============================================================ */
 
 function render() {
+  if (lockOn()) { renderLock(); return; }
   if (VIEW.tab === 'team' && !canTeam()) VIEW.tab = 'today';
   const app = document.getElementById('app');
   if (VIEW.clientId) app.innerHTML = clientCardHTML(VIEW.clientId);
