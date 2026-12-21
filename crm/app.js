@@ -5,7 +5,7 @@
 import * as DB from './db.js';
 import { planCalc, num, isoDate } from '../calc-engine.js';
 import * as SYNC from './sync.js';
-import * as I18N from './i18n.js?v=896566';
+import * as I18N from './i18n.js?v=896695';
 import {
     AREAS, TYPES, STAGES, UNIT_STATUS, PURPOSES, PAY_METHODS, TOUCH_TYPES,
     typeLabel, stageLabel, parseQuery, chipsFor, filterUnits, norm,
@@ -1212,9 +1212,15 @@ async function impDo() {
 function clientsHTML() {
     const q = S.ui.q.trim();
     const stage = S.ui.stage;
+    const fSrc = S.ui.fSrc || 'all';
+    const fArea = S.ui.fArea || 'all';
+    const srcList = Array.from(new Set(S.data.clients.map((c) => String(c.source || '').trim()).filter(Boolean)));
+    const areaList = Array.from(new Set(S.data.clients.reduce((a, c) => a.concat(c.areas || []), [])));
     const rows = S.data.clients
         .filter((c) => (stage === 'archived' ? !!c.archivedAt : !c.archivedAt))
         .filter((c) => (stage === 'all' || stage === 'archived' || c.stage === stage))
+        .filter((c) => fSrc === 'all' || String(c.source || '').trim() === fSrc)
+        .filter((c) => fArea === 'all' || (c.areas || []).indexOf(fArea) > -1)
         .filter((c) => !q || norm(c.name || '').includes(norm(q)) || phoneMatch(c.phone, q) || (c.areas || []).some((a) => norm(a).includes(norm(q))))
         .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar'));
 
@@ -1232,6 +1238,14 @@ function clientsHTML() {
       ${STAGES.map((s) => `<button class="f" data-stage="${s.id}" aria-pressed="${stage === s.id}">${s.label}</button>`).join('')}
       <button class="f" data-stage="archived" aria-pressed="${stage === 'archived'}">مؤرشف</button>
     </div>
+    ${srcList.length ? `<div class="filters">
+      <button class="f" data-fsrc="all" aria-pressed="${fSrc === 'all'}">كل المصادر</button>
+      ${srcList.map((x) => `<button class="f" data-fsrc="${esc(x)}" aria-pressed="${fSrc === x}">${esc(x)}</button>`).join('')}
+    </div>` : ''}
+    ${areaList.length ? `<div class="filters">
+      <button class="f" data-farea="all" aria-pressed="${fArea === 'all'}">كل المناطق</button>
+      ${areaList.map((x) => `<button class="f" data-farea="${esc(x)}" aria-pressed="${fArea === x}">${esc(x)}</button>`).join('')}
+    </div>` : ''}
     ${rows.length ? `<section class="card"><div class="list">${rows.map(clientRow).join('')}</div></section>`
         : (S.data.clients.length
             ? `<div class="empty">مفيش عملاء بالفلتر ده.<br>جرّب «الكل» أو غيّر البحث.</div>`
@@ -2620,6 +2634,12 @@ function onClick(e) {
 
     const stageBtn = e.target.closest('[data-stage]');
     if (stageBtn) { S.ui.stage = stageBtn.dataset.stage; render(); return; }
+
+    const fSrc = e.target.closest('[data-fsrc]');
+    if (fSrc) { S.ui.fSrc = fSrc.dataset.fsrc; render(); return; }
+
+    const fArea = e.target.closest('[data-farea]');
+    if (fArea) { S.ui.fArea = fArea.dataset.farea; render(); return; }
 
     const ustat = e.target.closest('[data-ustatus]');
     if (ustat) { S.ui.unitStatus = ustat.dataset.ustatus; render(); return; }
