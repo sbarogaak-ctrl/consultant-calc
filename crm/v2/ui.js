@@ -538,6 +538,12 @@ function waClient(id) {
   window.open('https://wa.me/2' + String(c.phone).replace(/^0/, '') + '?text=' + encodeURIComponent(txt), '_blank');
 }
 
+function toLocalInput(iso) {
+  const d = new Date(iso);
+  const p = (n) => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+
 function openReply(clientId) {
   const c = S.clients.find((x) => x.id === clientId);
   const panel = document.getElementById('panel');
