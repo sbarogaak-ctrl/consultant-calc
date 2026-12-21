@@ -35,12 +35,18 @@ function todayHTML() {
   });
   const waiting = all.filter((c) => c.stage === 'waiting');
   const fresh = all.filter((c) => !lastContactOf(c));
+  const waitingLate = all.filter((c) => {
+    if (c.stage !== 'waiting') return false;
+    const nf = nextFollowOf(c);
+    return nf && new Date(nf) < new Date();
+  });
   let h = headerHTML('النهاردة', 'كل اللي محتاج منك دلوقتي');
   h += '<div class="kpis">' +
     '<div class="kpi bad"><div class="n">' + due.length + '</div><div class="l">متابعة متأخرة</div></div>' +
     '<div class="kpi warn"><div class="n">' + today.length + '</div><div class="l">متابعة النهاردة</div></div>' +
     '<div class="kpi"><div class="n">' + waiting.length + '</div><div class="l">مستني رد</div></div>' +
     '<div class="kpi good"><div class="n">' + fresh.length + '</div><div class="l">لسه ما اتواصلش</div></div></div>';
+  if (waitingLate.length) h += '<div class="sec"><h2>مستني رد ومتأخر</h2><span class="c">' + waitingLate.length + ' · مردش في المهلة</span></div><div class="list">' + waitingLate.map(rowHTML).join('') + '</div>';
   if (due.length) h += '<div class="sec"><h2>متأخر</h2><span class="c">' + due.length + '</span></div><div class="list">' + due.map(rowHTML).join('') + '</div>';
   if (today.length) h += '<div class="sec"><h2>النهاردة</h2><span class="c">' + today.length + '</span></div><div class="list">' + today.map(rowHTML).join('') + '</div>';
   if (fresh.length) h += '<div class="sec"><h2>لسه ما اتواصلش</h2><span class="c">' + fresh.length + '</span></div><div class="list">' + fresh.map(rowHTML).join('') + '</div>';
@@ -269,6 +275,8 @@ function clientCardHTML(id) {
   h += '<div class="actions">' +
     '<a class="big call" href="tel:' + esc(c.phone) + '" onclick="logCall(\'' + c.id + '\')">اتصل</a>' +
     '<button class="big wa" onclick="waClient(\'' + c.id + '\')">واتساب</button>' +
+    '<button class="big reply" onclick="openReply(\'' + c.id + '\')">رد وصل</button>' +
+    '<button class="big outside" onclick="sentOutside(\'' + c.id + '\')">نسخت وبعتّها من بره</button>' +
     '<button class="big log" onclick="openLog(\'' + c.id + '\')">+ سجّل أكشن</button></div>';
   h += '<div class="sec"><h2>سجل الأكشن</h2><span class="c">' + acts.length + ' · مش بيتعدل ولا بيتمسح</span></div>' +
     '<div class="tl">' + (acts.length ? acts.map(actHTML).join('') : '<div class="empty">مفيش نشاط مسجل لسه.</div>') + '</div>';
@@ -528,6 +536,40 @@ function waClient(id) {
   addAction(id, { type: 'whatsapp', result: '', note: txt, stage: 'waiting',
     nextFollow: new Date(Date.now() + 2 * 3600e3).toISOString() }).then(render);
   window.open('https://wa.me/2' + String(c.phone).replace(/^0/, '') + '?text=' + encodeURIComponent(txt), '_blank');
+}
+
+function openReply(clientId) {
+  const c = S.clients.find((x) => x.id === clientId);
+  const panel = document.getElementById('panel');
+  panel.innerHTML = '<h3>رد وصل — ' + esc(c.name) + '</h3>' +
+    '<div class="field"><label>الرد (كتب إيه)</label><textarea id="rp_txt" placeholder="مثال: عايز يشوف الوحدة الأسبوع الجاي"></textarea></div>' +
+    '<div class="field"><label>المتابعة الجاية</label><input id="rp_nf" type="datetime-local" value="' + toLocalInput(addWorkMinutes(nowISO(), 1440)) + '"/></div>' +
+    '<button class="btn" onclick="saveReply(\'' + clientId + '\')">احفظ الرد</button>' +
+    '<button class="btn ghost" onclick="closeSheet()">إلغاء</button>' +
+    '<div class="note">هيتسجل إنه رد، والمرحلة ترجع «اتكلمت»، والمتابعة تتحدد.</div>';
+  document.getElementById('sheet').classList.add('open');
+}
+
+async function saveReply(clientId) {
+  const txt = document.getElementById('rp_txt').value.trim();
+  const nf = document.getElementById('rp_nf').value;
+  const c = S.clients.find((x) => x.id === clientId);
+  await addAction(clientId, {
+    type: 'whatsapp', result: 'رد', note: txt || 'رد وصل',
+    stage: 'contacted',
+    nextFollow: nf ? new Date(nf).toISOString() : addWorkMinutes(nowISO(), 1440)
+  });
+  closeSheet(); render();
+}
+
+async function sentOutside(clientId) {
+  const c = S.clients.find((x) => x.id === clientId);
+  if (!confirm('تسجل إنك نسخت الرسالة وبعتها من واتساب بتاعك؟')) return;
+  await addAction(clientId, {
+    type: 'whatsapp', result: '', note: 'اتنسخت واتبعتت من بره',
+    nextFollow: addWorkMinutes(nowISO(), 120)
+  });
+  render();
 }
 
 function newClient() {
