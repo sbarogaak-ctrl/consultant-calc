@@ -45,6 +45,7 @@ function todayHTML() {
     return nf && new Date(nf) < new Date();
   });
   let h = headerHTML('النهاردة', 'كل اللي محتاج منك دلوقتي');
+  h += notifyCardHTML();
   h += notifsHTML();
   h += '<div class="kpis">' +
     '<div class="kpi bad"><div class="n">' + due.length + '</div><div class="l">متابعة متأخرة</div></div>' +
@@ -74,6 +75,64 @@ function notifRowHTML(n) {
     esc(n.name || '') + '</div><div class="meta"><span>' + esc(sub) + '</span></div></div>' +
     '<span class="pill ' + (n.kind === 'late' || n.kind === 'pull' ? 'late' : n.kind === 'today' ? 'today' : '') + '">' +
     esc(NOTIF_AR[n.kind] || n.kind) + '</span></div>';
+}
+
+/* ---------- إشعارات المتصفح ---------- */
+function notifyCardHTML() {
+  const p = (window.NOTIFY ? NOTIFY.permission() : 'unsupported');
+  if (p === 'unsupported') {
+    return '<div class="ncard"><div class="nc-t">الإشعارات مش مدعومة هنا</div>' +
+      '<div class="nc-s">المتصفح ده مش بيدعم الإشعارات. افتح اللينك من كروم أو سفاري على الموبايل.</div></div>';
+  }
+  if (p === 'granted') {
+    return '<div class="ncard on"><div class="nc-t">الإشعارات مفعّلة</div>' +
+      '<div class="nc-s">هيوصلك إشعار على الجهاز أول ما عميل يعدّي المهلة أو يستحق النهاردة.</div>' +
+      '<button class="chip nc-b" onclick="testNotify()">جرّب إشعار</button></div>';
+  }
+  if (p === 'denied') {
+    return '<div class="ncard bad"><div class="nc-t">الإشعارات مرفوضة</div>' +
+      '<div class="nc-s">فعّلها من إعدادات الموقع في المتصفح: القفل اللي جنب اللينك ← الإشعارات ← السماح، وبعدها اعمل تحديث للصفحة.</div></div>';
+  }
+  return '<div class="ncard"><div class="nc-t">فعّل الإشعارات</div>' +
+    '<div class="nc-s">عشان يوصلك تنبيه على الجهاز أول ما عميل يعدّي المهلة.</div>' +
+    '<button class="btn nc-b" onclick="askNotify()">فعّل الإشعارات</button></div>';
+}
+
+async function askNotify() {
+  if (!window.NOTIFY) return;
+  const r = await NOTIFY.request();
+  if (r === 'granted') {
+    await ensureSW();
+    NOTIFY.toast('الإشعارات اتفعّلت', 'أول ما عميل يعدّي المهلة هيوصلك إشعار على الجهاز.');
+  }
+  render();
+  if (r === 'granted') NOTIFY.check(S.notifs || [], S.clients);
+}
+
+function testNotify() {
+  if (!window.NOTIFY) return;
+  const first = (S.notifs || [])[0];
+  if (first) {
+    NOTIFY.show(NOTIFY.titleOf(first), NOTIFY.bodyOf(first, S.clients), 'crm-test-' + Date.now(), './?c=' + first.client_id);
+    NOTIFY.toast(NOTIFY.titleOf(first), NOTIFY.bodyOf(first, S.clients));
+    return;
+  }
+  NOTIFY.show('تجربة إشعار — المستشار CRM', 'كده الإشعارات شغالة على الجهاز ده.', 'crm-test-' + Date.now(), './');
+  NOTIFY.toast('تجربة إشعار — المستشار CRM', 'كده الإشعارات شغالة على الجهاز ده.');
+}
+
+async function ensureSW() {
+  if (!('serviceWorker' in navigator)) return null;
+  try {
+    const reg = await navigator.serviceWorker.register('./sw.js', { scope: './' });
+    await navigator.serviceWorker.ready;
+    return reg;
+  } catch (e) { return null; }
+}
+
+function checkNotifs() {
+  if (!window.NOTIFY || !S || !S.notifs) return;
+  NOTIFY.check(S.notifs, S.clients).catch(() => {});
 }
 
 /* التنبيهات محسوبة على السيرفر وجاية مع كل سحب */
@@ -712,7 +771,10 @@ async function startFromServer() {
     const d = await DB2.fullPull();
     if (d) { S = hydrate(d); DB2.saveSnapshot(d); }
     document.getElementById('tabbar').style.display = '';
+    const cp = new URLSearchParams(location.search).get('c');
+    if (cp) VIEW.clientId = cp;
     render();
+    checkNotifs();
     DB2.flush().then((r) => { if (r && r.applied && r.applied.length) DB2.pull().then((x) => { if (x) { S = hydrateMerge(x); render(); } }); }).catch(() => {});
   } catch (e) {
     const snap = DB2.lastSnapshot();
@@ -740,6 +802,20 @@ async function startFromServer() {
   document.getElementById('sheet').onclick = (e) => {
     if (e.target.id === 'sheet') closeSheet();
   };
+  ensureSW().then((reg) => { if (reg) checkNotifs(); });
+  if (navigator.serviceWorker) {
+    navigator.serviceWorker.addEventListener('message', (e) => {
+      const d = e.data || {};
+      if (d.type === 'open' && d.url) {
+        try {
+          const u = new URL(d.url, location.href);
+          const cid = u.searchParams.get('c');
+          if (cid) { VIEW.clientId = cid; VIEW.tab = 'clients'; render(); }
+        } catch (err) {}
+      }
+    });
+  }
+  setInterval(checkNotifs, 60000);
   if (window.DB2) DB2.configure(GATEWAY);
   if (window.DB2 && DB2.configured()) {
     if (!DB2.token()) { renderLogin(); return; }
@@ -774,7 +850,7 @@ async function startFromServer() {
       try {
         await DB2.flush();
         const d = await DB2.pull();
-        if (d && ((d.clients || []).length || (d.actions || []).length)) { S = hydrateMerge(d); render(); }
+        if (d && ((d.clients || []).length || (d.actions || []).length)) { S = hydrateMerge(d); render(); checkNotifs(); }
       } catch (e) {}
     }, 90000);
   }
