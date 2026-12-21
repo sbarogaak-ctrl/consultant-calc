@@ -151,7 +151,10 @@ footer .calc a:hover{border-bottom-color:#E7C766}
 (function () {
   'use strict';
   var S = (window.TC && window.TC.source) || { p: 'direct', label: 'مباشر', c: '' };
-  var msg = 'أهلاً، جبت من ' + S.label + (S.c ? ' — كود ' + S.c : '');
+  /* لو الزيارة مباشرة من غير مصدر معروف، الرسالة تفضل طبيعية من غير كلمة "مباشر" */
+  var msg = (S.p && S.p !== 'direct')
+    ? 'أهلاً، جبت من ' + S.label + (S.c ? ' — كود ' + S.c : '')
+    : ('أهلاً، محتاج استشارة عقارية.' + (S.c ? ' كود ' + S.c : ''));
 
   /* زرار الواتساب: الرسالة بتوصل ومعاها المصدر */
   var wa = document.querySelectorAll('a[href*="wa.me"]');
