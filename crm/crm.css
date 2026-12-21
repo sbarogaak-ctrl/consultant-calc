@@ -311,3 +311,29 @@ html[dir="ltr"] .empty{unicode-bidi:plaintext}
 html[dir="ltr"] .sheet-head{gap:10px}
 .lock-lang{background:none;border:0;color:var(--cream-4);font-family:inherit;font-size:12.5px;cursor:pointer;padding:8px 10px;border-radius:9px;text-decoration:underline;text-underline-offset:3px}
 .lock-lang:hover{color:var(--cream-2)}
+
+
+/* ===== v3: شل كحلي · كروت كريمي · ذهبي للتفاصيل ===== */
+:root{--ink:#0A1621;--ink-2:#41525F;--card:#FBF6EC}
+.card,.stat{background:var(--card)!important;border-color:rgba(7,16,26,.10)!important;box-shadow:0 6px 18px rgba(0,0,0,.28)!important}
+.card,.card *{color:var(--ink)}
+.card-title{color:#8A6A2F!important}
+.card-hint{color:var(--ink-2)!important}
+.li{background:transparent!important;border-bottom-color:rgba(7,16,26,.10)!important}
+.li-name,.li-num{color:var(--ink)!important}
+.li-sub{color:var(--ink-2)!important}
+.li-side{color:rgba(10,22,33,.45)!important}
+.stat .k{color:var(--ink-2)!important}
+.stat .v{color:var(--ink)!important}
+.stat.gold{background:linear-gradient(180deg,#F7EEDC,#F1E3C9)!important;border-color:rgba(201,164,105,.55)!important}
+.stat.gold .v{color:#7A5A20!important}
+.hint-line{color:var(--ink-2)!important}
+.card .chip{color:#0A1621!important;background:rgba(10,22,33,.06)!important;border-color:rgba(10,22,33,.14)!important}
+.card .chip.bad{color:#9B2F17!important;background:rgba(222,127,102,.18)!important;border-color:rgba(222,127,102,.45)!important}
+.card .chip.good{color:#17603A!important;background:rgba(110,200,154,.22)!important;border-color:rgba(110,200,154,.5)!important}
+.card .chip.ok{color:#7A5A20!important;background:rgba(201,164,105,.22)!important;border-color:rgba(201,164,105,.5)!important}
+.card .chip.neutral{color:#41525F!important;background:rgba(10,22,33,.05)!important;border-color:rgba(10,22,33,.12)!important}
+.card .btn.ghost{background:#fff!important;color:var(--ink)!important;border-color:rgba(10,22,33,.18)!important}
+.card .seg button{background:#fff!important;color:var(--ink)!important;border-color:rgba(10,22,33,.14)!important}
+.card .seg button[aria-pressed="true"]{background:#0A1621!important;color:#FBF6EC!important;border-color:#0A1621!important}
+.card .linkish{color:#8A6A2F!important}
