@@ -191,7 +191,7 @@ function headerHTML() {
 }
 function tabbarHTML() {
     return `<nav class="tabbar"><div class="tabbar-inner">${TABS.map((t) => `
-      <button class="tab" data-nav="${t.r}" ${(t.r === S.route || (t.r === 'clients' && ['units','match','search'].includes(S.route)) || (t.r === 'reports' && S.route === 'calc')) ? 'aria-current="page"' : ''}>
+      <button class="tab" data-nav="${t.r}" ${(t.r === S.route || (t.r === 'clients' && ['units','match','search'].includes(S.route))) ? 'aria-current="page"' : ''}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">${ICON[t.i]}</svg><span>${t.t}</span>
       </button>`).join('')}</div></nav>`;
 }
