@@ -69,7 +69,7 @@ const uid = (p) => p + '_' + Date.now().toString(36) + Math.random().toString(36
 
 /* ---------- state ---------- */
 const S = {
-    route: 'home',
+    route: 'today',
     data: { clients: [], units: [], activities: [] },
     ui: {
         q: '', stage: 'all', dueTab: 'today',
@@ -167,12 +167,10 @@ const ICON = {
     calc: '<rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 7.5h7"/><path d="M8.5 12h1M12 12h1M15.5 12h.01M8.5 16h1M12 16h1M15.5 16h.01"/>'
 };
 const TABS = [
-    { r: 'home', t: 'الرئيسية', i: 'home' },
+    { r: 'today', t: 'النهاردة', i: 'home' },
+    { r: 'team', t: 'التيم', i: 'clients' },
     { r: 'clients', t: 'العملاء', i: 'clients' },
-    { r: 'units', t: 'الوحدات', i: 'units' },
-    { r: 'match', t: 'المطابقة', i: 'match' },
-    { r: 'search', t: 'البحث', i: 'search' },
-    { r: 'calc', t: 'الحاسبة', i: 'calc' }
+    { r: 'reports', t: 'تقارير', i: 'calc' }
 ];
 
 function headerHTML() {
@@ -669,13 +667,15 @@ function renderScreen() {
     if (S.lock.mode !== 'open') { $('#app').innerHTML = lockHTML(); return; }
     const r = S.route;
     let body = '';
-    if (r === 'home') body = homeHTML();
+    if (r === 'today' || r === 'home') body = todayHTML();
+    else if (r === 'team') body = teamHTML();
+    else if (r === 'reports') body = reportsHTML();
     else if (r === 'clients') body = clientsHTML();
     else if (r === 'units') body = unitsHTML();
     else if (r === 'match') body = matchHTML();
     else if (r === 'search') body = searchHTML();
     else if (r === 'calc') body = calcHTML();
-    else body = homeHTML();
+    else body = todayHTML();
     $('#app').innerHTML = headerHTML() + body + tabbarHTML();
     if (r === 'calc') { bindCalcToggles(); updateCalcOut(); }
     I18N.apply($('#app'));
@@ -835,6 +835,111 @@ function homeRow(c, today) {
 }
 
 /* ---------- clients ---------- */
+
+/* ================= الشكل الجديد: النهاردة · التيم · تقارير ================= */
+function notifLine() {
+    if (typeof Notification === 'undefined') return 'المتصفح ده مش بيدعم إشعارات النظام.';
+    if (Notification.permission === 'granted') return 'الإشعارات شغالة على الجهاز ده.';
+    if (Notification.permission === 'denied') return 'الإشعارات مرفوضة من المتصفح — فعّلها من إعدادات الموقع: القفل جنب اللينك ← الإشعارات ← السماح.';
+    return 'الإشعارات لسه ما اتفعلتش — افتح الإعدادات وفعّلها عشان توصلك المتابعات.';
+}
+
+function todayHTML() {
+    const t = todayISO();
+    const all = activeClients();
+    const late = all.filter((c) => c.nextFollowUp && c.nextFollowUp < t);
+    const dueToday = all.filter((c) => c.nextFollowUp === t);
+    const waiting = all.filter((c) => (c.stage || '') === 'waiting');
+    const fresh = all.filter((c) => !c.nextFollowUp);
+    const rows = (arr) => arr.slice(0, 12).map((c) => homeRow(c, t)).join('');
+    const block = (title, arr, hint) => arr.length ? `
+    <section class="card">
+      <div class="card-head"><h2 class="card-title">${title}</h2><span class="card-hint">${arr.length}${hint ? ' · ' + hint : ''}</span></div>
+      <div class="list">${rows(arr)}</div>
+    </section>` : '';
+    return `
+    <div class="screen-head">
+      <h1 class="screen-title">النهاردة</h1>
+      <p class="screen-sub">كل اللي محتاج منك دلوقتي</p>
+    </div>
+    <div class="stats">
+      <div class="stat"><span class="k">متابعة متأخرة</span><span class="v">${late.length}</span></div>
+      <div class="stat gold"><span class="k">متابعة النهاردة</span><span class="v">${dueToday.length}</span></div>
+      <div class="stat"><span class="k">مستني رد</span><span class="v">${waiting.length}</span></div>
+      <div class="stat"><span class="k">لسه ما اتواصلش</span><span class="v">${fresh.length}</span></div>
+    </div>
+    <section class="card">
+      <div class="card-head"><h2 class="card-title">الإشعارات</h2><button class="linkish" data-act="openSettings">إعدادات الإشعارات</button></div>
+      <p class="hint-line">${notifLine()}</p>
+    </section>
+    ${block('متابعة متأخرة', late)}
+    ${block('متابعة النهاردة', dueToday)}
+    ${block('مستني رد', waiting)}
+    ${block('لسه ما اتواصلش', fresh)}
+    ${(!late.length && !dueToday.length && !waiting.length && !fresh.length) ? '<section class="card"><p class="hint-line">مفيش عملاء لسه — ابدأ بزرار «عميل جديد».</p></section>' : ''}
+    <div class="actions">
+      <button class="btn primary" data-act="newClient">＋ عميل جديد</button>
+      <button class="btn ghost" data-act="allActivity">سجل النشاط</button>
+    </div>`;
+}
+
+function hubCards() {
+    return `
+    <section class="card">
+      <div class="card-head"><h2 class="card-title">أدوات</h2><span class="card-hint">زي ما هي</span></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn ghost" data-nav="units">الوحدات · ${S.data.units.length}</button>
+        <button class="btn ghost" data-nav="match">المطابقة</button>
+        <button class="btn ghost" data-nav="search">البحث</button>
+      </div>
+    </section>`;
+}
+
+function teamHTML() {
+    const all = activeClients();
+    const counts = {};
+    all.forEach((c) => { const k = c.stage || 'new'; counts[k] = (counts[k] || 0) + 1; });
+    const rows = STAGES.map((s) => `<div class="row"><span class="lab">${esc(s.label)}</span><span class="val">${counts[s.id] || 0}</span></div>`).join('');
+    return `
+    <div class="screen-head">
+      <h1 class="screen-title">التيم</h1>
+      <p class="screen-sub">توزيع الشغل على المراحل</p>
+    </div>
+    <section class="card">
+      <div class="card-head"><h2 class="card-title">العملاء حسب المرحلة</h2><span class="card-hint">${all.length} عميل</span></div>
+      ${rows}
+    </section>
+    <section class="card">
+      <div class="card-head"><h2 class="card-title">أدوار التيم</h2></div>
+      <p class="hint-line">الأدوار (سيلز · تيم ليدر · مدير) ومتابعة أداء كل واحد بتتفعّل لما التطبيق يتوصل بالسيرفر.</p>
+    </section>`;
+}
+
+function reportsHTML() {
+    const all = activeClients();
+    const acts = S.data.activities || [];
+    const since = addDays(todayISO(), -30);
+    const last30 = acts.filter((a) => isoOf(a.ts) >= since).length;
+    const withFollow = all.filter((c) => c.nextFollowUp).length;
+    return `
+    <div class="screen-head">
+      <h1 class="screen-title">تقارير</h1>
+      <p class="screen-sub">أرقام الشغل الحالية</p>
+    </div>
+    <div class="stats">
+      <div class="stat"><span class="k">عملاء</span><span class="v">${all.length}</span></div>
+      <div class="stat gold"><span class="k">أنشطة ٣٠ يوم</span><span class="v">${last30}</span></div>
+      <div class="stat"><span class="k">عندهم متابعة</span><span class="v">${withFollow}</span></div>
+      <div class="stat"><span class="k">محجوز ومباع</span><span class="v">${reservedCount()}</span></div>
+    </div>
+    <section class="card">
+      <div class="card-head"><h2 class="card-title">الحاسبة</h2></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn ghost" data-nav="calc">افتح الحاسبة</button>
+      </div>
+    </section>`;
+}
+
 function clientsHTML() {
     const q = S.ui.q.trim();
     const stage = S.ui.stage;
@@ -862,6 +967,7 @@ function clientsHTML() {
         : (S.data.clients.length
             ? `<div class="empty">مفيش عملاء بالفلتر ده.<br>جرّب «الكل» أو غيّر البحث.</div>`
             : `<div class="empty">مفيش عملاء لسه.<br>ابدأ بزرار «عميل جديد» تحت.</div>`)}
+    ${hubCards()}
     <button class="fab" data-act="newClient"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 5v14M5 12h14"/></svg>عميل جديد</button>`;
 }
 
