@@ -87,6 +87,13 @@ function deadlineOf(c) {
 
 /* حالة العميل بالنسبة للمهل */
 function deadlineState(c) {
+  if (c.dl && c.dl.state) {                       // السيرفر حسبها — دي الحقيقة
+    const s = c.dl.state;
+    if (s === 'none') return { state: 'none' };
+    if (s === 'pool') return { state: 'pool' };
+    if (s === 'late' || s === 'pull') return { state: s, due: c.dl.next_follow, lateBy: c.dl.late_min || 0, kind: 'follow' };
+    return { state: 'ok', due: c.dl.next_follow || undefined };
+  }
   if (['closed', 'lost', 'future', 'reserved'].indexOf(c.stage) >= 0) return { state: 'none' };
   if (!c.owner) return { state: 'pool' };
   const dl = deadlineOf(c);
