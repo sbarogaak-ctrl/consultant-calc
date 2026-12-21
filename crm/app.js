@@ -5,7 +5,7 @@
 import * as DB from './db.js';
 import { planCalc, num, isoDate } from '../calc-engine.js';
 import * as SYNC from './sync.js';
-import * as I18N from './i18n.js?v=897168';
+import * as I18N from './i18n.js?v=897281';
 import {
     AREAS, TYPES, STAGES, UNIT_STATUS, PURPOSES, PAY_METHODS, TOUCH_TYPES,
     typeLabel, stageLabel, parseQuery, chipsFor, filterUnits, norm,
@@ -947,15 +947,15 @@ function reportsHTML() {
 
 /* ================= استيراد عملاء بالجملة (CSV / XLSX) ================= */
 const IMP_FIELDS = [
-    { k: 'name', ar: 'الاسم', req: true, hint: ['اسم', 'name', 'client', 'عميل'] },
-    { k: 'phone', ar: 'الموبايل', req: true, hint: ['موبايل', 'تليفون', 'هاتف', 'رقم', 'phone', 'mobile', 'tel'] },
-    { k: 'project', ar: 'المشروع', hint: ['مشروع', 'project', 'كمبوند', 'compound'] },
-    { k: 'unit', ar: 'الوحدة', hint: ['وحدة', 'unit'] },
-    { k: 'price', ar: 'السعر', hint: ['سعر', 'price', 'مبلغ'] },
-    { k: 'source', ar: 'المصدر', hint: ['مصدر', 'source', 'كامبين', 'campaign', 'اعلان', 'إعلان'] },
-    { k: 'owner', ar: 'المسؤول', hint: ['مسؤول', 'owner', 'agent', 'سيلز', 'sales'] },
-    { k: 'nextFollowUp', ar: 'تاريخ المتابعة', hint: ['متابعة', 'follow', 'date', 'تاريخ'] },
-    { k: 'notes', ar: 'ملاحظات', hint: ['ملاحظ', 'note', 'comment', 'تعليق'] }
+    { k: 'name', ar: 'الاسم', en: 'Name', req: true, hint: ['اسم', 'name', 'client', 'عميل'] },
+    { k: 'phone', ar: 'الموبايل', en: 'Mobile', req: true, hint: ['موبايل', 'تليفون', 'هاتف', 'رقم', 'phone', 'mobile', 'tel'] },
+    { k: 'project', ar: 'المشروع', en: 'Project', hint: ['مشروع', 'project', 'كمبوند', 'compound'] },
+    { k: 'unit', ar: 'الوحدة', en: 'Unit', hint: ['وحدة', 'unit'] },
+    { k: 'price', ar: 'السعر', en: 'Price', hint: ['سعر', 'price', 'مبلغ'] },
+    { k: 'source', ar: 'المصدر', en: 'Source', hint: ['مصدر', 'source', 'كامبين', 'campaign', 'اعلان', 'إعلان'] },
+    { k: 'owner', ar: 'المسؤول', en: 'Owner', hint: ['مسؤول', 'owner', 'agent', 'سيلز', 'sales'] },
+    { k: 'nextFollowUp', ar: 'تاريخ المتابعة', en: 'Follow-up date', hint: ['متابعة', 'follow', 'date', 'تاريخ'] },
+    { k: 'notes', ar: 'ملاحظات', en: 'Notes', hint: ['ملاحظ', 'note', 'comment', 'تعليق'] }
 ];
 const IMP = { rows: [], headers: [], map: {}, fileName: '', busy: false };
 const IMP_T = (ar, en) => (I18N.isEn() ? en : ar);
@@ -1136,7 +1136,7 @@ function impRender() {
     const opts = (sel) => '<option value="">—</option>' + IMP.headers.map((h, i) => `<option value="${i}" ${Number(sel) === i ? 'selected' : ''}>${esc(h || ('عمود ' + (i + 1)))}</option>`).join('');
     box.innerHTML = `
       <div class="field-grid" style="margin-top:8px">
-        ${IMP_FIELDS.map((f) => `<div class="field"><label class="field-label">${f.ar}${f.req ? ' *' : ''}</label>
+        ${IMP_FIELDS.map((f) => `<div class="field"><label class="field-label">${IMP_T(f.ar, f.en)}${f.req ? ' *' : ''}</label>
           <span class="input-wrap"><select class="sel" data-imp="${f.k}">${opts(IMP.map[f.k])}</select></span></div>`).join('')}
       </div>
       ${impPreviewHtml(impAnalyze())}`;
