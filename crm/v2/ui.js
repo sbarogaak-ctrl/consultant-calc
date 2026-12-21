@@ -974,7 +974,7 @@ async function startFromServer() {
   });
   if (window.DB2) DB2.configure(GATEWAY);
   if (window.DB2 && DB2.configured()) {
-    if (!DB2.token()) { renderLogin(); return; }
+    if (!DB2.token() || !DB2.user()) { DB2.logout(); renderLogin(); return; }
     await startFromServer();
     return;
   }
