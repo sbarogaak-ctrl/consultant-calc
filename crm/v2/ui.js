@@ -517,7 +517,7 @@ async function saveLog() {
   const isReply = LOG.result === 'رد';
   const stage = picked || (isReply ? 'contacted' : '');
   const nextFollow = nfv ? new Date(nfv).toISOString()
-    : (isReply ? addWorkMinutes(nowISO(), 1440) : null);
+    : (isReply ? nextWorkdaySameTime(nowISO()) : null);
   await addAction(LOG.clientId, {
     type: LOG.type, result: LOG.result, note: note, stage: stage, nextFollow: nextFollow
   });
