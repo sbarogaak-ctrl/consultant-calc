@@ -312,3 +312,9 @@ html[dir="ltr"] .sheet-head{gap:10px}
 .lock-lang{background:none;border:0;color:var(--cream-4);font-family:inherit;font-size:12.5px;cursor:pointer;padding:8px 10px;border-radius:9px;text-decoration:underline;text-underline-offset:3px}
 .lock-lang:hover{color:var(--cream-2)}
 
+
+/* ===== توزيع تابات الشريط على العرض بالتساوي (٤ تابات أو أي عدد) ===== */
+.tabbar-inner{grid-template-columns:repeat(auto-fit,minmax(0,1fr))!important;justify-items:stretch!important}
+.tab{width:100%!important;justify-content:center!important;min-width:0!important}
+.tab span{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;text-align:center}
+.tab[aria-current="page"]::before{left:50%!important;transform:translateX(-50%)!important}
