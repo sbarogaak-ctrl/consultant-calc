@@ -275,7 +275,6 @@ function clientCardHTML(id) {
   h += '<div class="actions">' +
     '<a class="big call" href="tel:' + esc(c.phone) + '" onclick="logCall(\'' + c.id + '\')">اتصل</a>' +
     '<button class="big wa" onclick="waClient(\'' + c.id + '\')">واتساب</button>' +
-    '<button class="big reply" onclick="openReply(\'' + c.id + '\')">رد وصل</button>' +
     '<button class="big log" onclick="openLog(\'' + c.id + '\')">+ سجّل أكشن</button></div>';
   h += '<div class="sec"><h2>سجل الأكشن</h2><span class="c">' + acts.length + ' · مش بيتعدل ولا بيتمسح</span></div>' +
     '<div class="tl">' + (acts.length ? acts.map(actHTML).join('') : '<div class="empty">مفيش نشاط مسجل لسه.</div>') + '</div>';
@@ -514,10 +513,13 @@ function openLog(clientId) {
 async function saveLog() {
   const note = document.getElementById('note').value.trim();
   const nfv = document.getElementById('nf').value;
-  const stage = document.getElementById('stage').value;
+  const picked = document.getElementById('stage').value;
+  const isReply = LOG.result === 'رد';
+  const stage = picked || (isReply ? 'contacted' : '');
+  const nextFollow = nfv ? new Date(nfv).toISOString()
+    : (isReply ? addWorkMinutes(nowISO(), 1440) : null);
   await addAction(LOG.clientId, {
-    type: LOG.type, result: LOG.result, note: note, stage: stage || '',
-    nextFollow: nfv ? new Date(nfv).toISOString() : null
+    type: LOG.type, result: LOG.result, note: note, stage: stage, nextFollow: nextFollow
   });
   closeSheet();
   render();
@@ -535,36 +537,6 @@ function waClient(id) {
   addAction(id, { type: 'whatsapp', result: '', note: txt, stage: 'waiting',
     nextFollow: new Date(Date.now() + 2 * 3600e3).toISOString() }).then(render);
   window.open('https://wa.me/2' + String(c.phone).replace(/^0/, '') + '?text=' + encodeURIComponent(txt), '_blank');
-}
-
-function toLocalInput(iso) {
-  const d = new Date(iso);
-  const p = (n) => String(n).padStart(2, '0');
-  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes());
-}
-
-function openReply(clientId) {
-  const c = S.clients.find((x) => x.id === clientId);
-  const panel = document.getElementById('panel');
-  panel.innerHTML = '<h3>رد وصل — ' + esc(c.name) + '</h3>' +
-    '<div class="field"><label>الرد (كتب إيه)</label><textarea id="rp_txt" placeholder="مثال: عايز يشوف الوحدة الأسبوع الجاي"></textarea></div>' +
-    '<div class="field"><label>المتابعة الجاية</label><input id="rp_nf" type="datetime-local" value="' + toLocalInput(addWorkMinutes(nowISO(), 1440)) + '"/></div>' +
-    '<button class="btn" onclick="saveReply(\'' + clientId + '\')">احفظ الرد</button>' +
-    '<button class="btn ghost" onclick="closeSheet()">إلغاء</button>' +
-    '<div class="note">هيتسجل إنه رد، والمرحلة ترجع «اتكلمت»، والمتابعة تتحدد.</div>';
-  document.getElementById('sheet').classList.add('open');
-}
-
-async function saveReply(clientId) {
-  const txt = document.getElementById('rp_txt').value.trim();
-  const nf = document.getElementById('rp_nf').value;
-  const c = S.clients.find((x) => x.id === clientId);
-  await addAction(clientId, {
-    type: 'whatsapp', result: 'رد', note: txt || 'رد وصل',
-    stage: 'contacted',
-    nextFollow: nf ? new Date(nf).toISOString() : addWorkMinutes(nowISO(), 1440)
-  });
-  closeSheet(); render();
 }
 
 function newClient() {
