@@ -86,6 +86,11 @@ footer a{color:#fff}
 .ig{background:linear-gradient(45deg,#F58529 0%,#DD2A7B 45%,#8134AF 72%,#515BD4 100%);border-color:transparent}
 .yt{background:#FF0000;border-color:#E60000}
 .yt .ic{background:rgba(255,255,255,.18);color:#fff}
+
+/* ===== لينك الحاسبة في الفوتر ===== */
+footer .calc{margin-top:12px}
+footer .calc a{direction:rtl;display:inline-block;color:#E7C766;font-weight:700;text-decoration:none;border-bottom:1px solid rgba(231,199,102,.45);padding-bottom:2px}
+footer .calc a:hover{border-bottom-color:#E7C766}
 </style>
 <!-- Google Analytics 4 -->
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-9ZWGR3DTHG"></script>
@@ -136,7 +141,48 @@ footer a{color:#fff}
   <footer>
     <span class="tag">بحسبها معاك، مش ببيعها لك</span>
     للاستشارة قبل ما تدفع: <a href="https://wa.me/201284974848">+20 128 497 4848</a>
+    <p class="calc"><a id="calc-link" href="../qest/">احسب قسطك الأول في الحاسبة ←</a></p>
   </footer>
 </main>
+
+<!-- مصدر الزيارة: بيتقرا من utm_source أو الـreferrer وبيوصل مع الزائر للحاسبة ولرسالة الواتساب -->
+<script src="../track.js"></script>
+<script>
+(function () {
+  'use strict';
+  var S = (window.TC && window.TC.source) || { p: 'direct', label: 'مباشر', c: '' };
+  var msg = 'أهلاً، جبت من ' + S.label + (S.c ? ' — كود ' + S.c : '');
+
+  /* زرار الواتساب: الرسالة بتوصل ومعاها المصدر */
+  var wa = document.querySelectorAll('a[href*="wa.me"]');
+  for (var i = 0; i < wa.length; i++) {
+    wa[i].setAttribute('href', 'https://wa.me/201284974848?text=' + encodeURIComponent(msg));
+  }
+
+  /* لينك الحاسبة: المصدر بيكمل معاه */
+  var calc = document.getElementById('calc-link');
+  if (calc && window.TC) calc.setAttribute('href', window.TC.carry('../qest/'));
+
+  /* قياس في Google Analytics (نفس الوسم الموجود في الصفحة) */
+  function send(name, params) {
+    if (typeof window.gtag === 'function') window.gtag('event', name, params);
+  }
+  send('links_view', { source_platform: S.p, content_code: S.c || '(none)', page: 'links' });
+
+  var btns = document.querySelectorAll('a.btn, footer a');
+  for (var j = 0; j < btns.length; j++) {
+    btns[j].addEventListener('click', function () {
+      var h = this.getAttribute('href') || '';
+      var target = h.indexOf('wa.me') >= 0 ? 'whatsapp'
+        : h.indexOf('facebook') >= 0 ? 'facebook'
+        : h.indexOf('tiktok') >= 0 ? 'tiktok'
+        : h.indexOf('instagram') >= 0 ? 'instagram'
+        : h.indexOf('youtube') >= 0 ? 'youtube'
+        : h.indexOf('qest') >= 0 ? 'calculator' : 'other';
+      send('links_click', { source_platform: S.p, content_code: S.c || '(none)', target: target });
+    });
+  }
+})();
+</script>
 </body>
 </html>
