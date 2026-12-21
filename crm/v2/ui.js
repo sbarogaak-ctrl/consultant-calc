@@ -49,12 +49,20 @@ function todayHTML() {
   h += installCardHTML();
   h += notifsHTML();
   h += '<div class="kpis">' +
-    '<div class="kpi bad"><div class="n">' + due.length + '</div><div class="l">متابعة متأخرة</div></div>' +
-    '<div class="kpi warn"><div class="n">' + today.length + '</div><div class="l">متابعة النهاردة</div></div>' +
-    '<div class="kpi"><div class="n">' + waiting.length + '</div><div class="l">مستني رد</div></div>' +
-    '<div class="kpi good"><div class="n">' + fresh.length + '</div><div class="l">لسه ما اتواصلش</div></div></div>';
+    '<div class="kpi bad" onclick="goFiltered(\'due\',\'late\')"><div class="n">' + due.length + '</div><div class="l">متابعة متأخرة ← اضغط</div></div>' +
+    '<div class="kpi warn" onclick="goFiltered(\'due\',\'today\')"><div class="n">' + today.length + '</div><div class="l">متابعة النهاردة ← اضغط</div></div>' +
+    '<div class="kpi" onclick="goFiltered(\'stage\',\'waiting\')"><div class="n">' + waiting.length + '</div><div class="l">مستني رد ← اضغط</div></div>' +
+    '<div class="kpi good" onclick="goFiltered(\'due\',\'none\')"><div class="n">' + fresh.length + '</div><div class="l">لسه ما اتواصلش ← اضغط</div></div></div>';
+  h += replyRateHTML();
   if (waitingLate.length) h += '<div class="sec"><h2>مستني رد ومتأخر</h2><span class="c">' + waitingLate.length + ' · مردش في المهلة</span></div><div class="list">' + waitingLate.map(rowHTML).join('') + '</div>';
-  if (due.length) h += '<div class="sec"><h2>متأخر</h2><span class="c">' + due.length + '</span></div><div class="list">' + due.map(rowHTML).join('') + '</div>';
+  if (due.length) {
+    const shown = TODAY_EXPAND ? due : due.slice(0, 3);
+    h += '<div class="sec"><h2>متأخر</h2><span class="c">' + due.length + '</span></div><div class="list">' + shown.map(rowHTML).join('') + '</div>';
+    if (due.length > 3) {
+      h += '<div class="list"><button class="more-btn" onclick="toggleToday()">' +
+        (TODAY_EXPAND ? 'اقفل القايمة' : 'شوف الـ' + due.length + ' كلهم') + '</button></div>';
+    }
+  }
   if (today.length) h += '<div class="sec"><h2>النهاردة</h2><span class="c">' + today.length + '</span></div><div class="list">' + today.map(rowHTML).join('') + '</div>';
   if (fresh.length) h += '<div class="sec"><h2>لسه ما اتواصلش</h2><span class="c">' + fresh.length + '</span></div><div class="list">' + fresh.map(rowHTML).join('') + '</div>';
   if (!due.length && !today.length && !fresh.length) h += '<div class="empty">مفيش حاجة مستحقة. تمام.</div>';
@@ -66,6 +74,28 @@ const NOTIF_AR = { late: 'متأخر', pull: 'عدّى المهلة', today: 'م
 /* عدد التنبيهات اللي على التاب (المتأخر واللي عدّى المهلة) */
 function alertCount() {
   return (S.notifs || []).filter((n) => n.kind === 'late' || n.kind === 'pull').length;
+}
+
+let TODAY_EXPAND = false;
+function toggleToday() { TODAY_EXPAND = !TODAY_EXPAND; render(); }
+
+/* معدل الرد: من سجل الأكشن في آخر ٣٠ يوم */
+function replyRateHTML() {
+  const since = Date.now() - 30 * 864e5;
+  const mine = (S.actions || []).filter((a) => {
+    if (a.type !== 'call' && a.type !== 'whatsapp') return false;
+    const t = new Date(a.at).getTime();
+    return !isNaN(t) && t >= since && visibleClients().some((c) => String(c.id) === String(a.clientId));
+  });
+  const total = mine.length;
+  if (!total) return '';
+  const replied = mine.filter((a) => a.result === 'رد' || a.result === 'مهتم').length;
+  const pct = Math.round((replied / total) * 100);
+  const notes = (S.actions || []).filter((a) => a.note && a.note.length > 15 && new Date(a.at).getTime() >= since &&
+    visibleClients().some((c) => String(c.id) === String(a.clientId))).length;
+  return '<div class="prog"><div class="pt"><span>معدل الرد — آخر ٣٠ يوم</span><span>' + pct + '%</span></div>' +
+    '<div class="pbar"><div class="pfill" style="width:' + pct + '%"></div></div>' +
+    '<div class="ps">' + replied + ' رد من ' + total + ' محاولة · ' + notes + ' ملاحظة مكتوبة</div></div>';
 }
 
 function notifRowHTML(n) {
@@ -302,6 +332,27 @@ function clearFilters() {
   render();
 }
 
+function isWide() { return window.innerWidth >= 1024; }
+
+/* جدول العملاء على اللاب */
+function clientsTableHTML(list) {
+  if (!list.length) return '<div class="empty">مفيش عميل مطابق للفلتر.</div>';
+  return '<table class="ctable"><thead><tr>' +
+    ['الاسم', 'الموبايل', 'المنطقة', 'المشروع', 'الكامبين', 'المرحلة', 'المسؤول', 'المتابعة'].map((h) => '<th>' + h + '</th>').join('') +
+    '</tr></thead><tbody>' + list.map((c) => {
+      const fs = followState(c);
+      return '<tr onclick="openClient(\'' + c.id + '\')">' +
+        '<td class="nm">' + esc(c.name || 'بدون اسم') + '</td>' +
+        '<td class="ltr">' + esc(c.phone || '—') + '</td>' +
+        '<td>' + esc(c.area || '—') + '</td>' +
+        '<td>' + esc(c.project || '—') + '</td>' +
+        '<td>' + esc(c.campaign || '—') + '</td>' +
+        '<td><span class="pill ' + stagePill(c) + '">' + esc(stageOf(c.stage)) + '</span></td>' +
+        '<td>' + esc(c.owner || '—') + '</td>' +
+        '<td><span class="pill ' + fs.cls + '">' + esc(fs.label) + '</span></td></tr>';
+    }).join('') + '</tbody></table>';
+}
+
 function clientsHTML() {
   const all = visibleClients();
   const list = filteredClients();
@@ -325,7 +376,7 @@ function clientsHTML() {
         '<button class="chip" style="flex:1;justify-content:center" onclick="IMP.open()">استيراد ليدز</button>' +
       '</div>' +
     '</div>' +
-    '<div class="list" id="rows">' + (list.length ? list.map(rowHTML).join('') : '<div class="empty">مفيش عميل مطابق للفلتر.</div>') + '</div>';
+    '<div class="list" id="rows">' + (isWide() ? clientsTableHTML(list) : (list.length ? list.map(rowHTML).join('') : '<div class="empty">مفيش عميل مطابق للفلتر.</div>')) + '</div>';
 }
 
 function filterLine() {
@@ -394,7 +445,7 @@ function renderListOnly() {
   const box = document.getElementById('rows');
   if (!box) { render(); return; }
   const list = filteredClients();
-  box.innerHTML = list.length ? list.map(rowHTML).join('') : '<div class="empty">مفيش عميل مطابق للفلتر.</div>';
+  box.innerHTML = isWide() ? clientsTableHTML(list) : (list.length ? list.map(rowHTML).join('') : '<div class="empty">مفيش عميل مطابق للفلتر.</div>');
   const sub = document.querySelector('.hdr .s');
   if (sub) sub.textContent = list.length + ' من ' + visibleClients().length;
 }
@@ -433,12 +484,15 @@ function clientCardHTML(id) {
     '<div class="g wide"><div class="k">آخر تواصل</div><div class="v">' + esc(lc ? fmt(lc) : 'لسه ما اتواصلش') + '</div></div>' +
     '<div class="g wide"><div class="k">المتابعة الجاية</div><div class="v">' + esc(nf ? fmt(nf) : 'من غير متابعة') + '</div></div>' +
     '</div></div>';
+  h += '<div class="cd-grid"><div class="cd-left">';
   h += '<div class="actions">' +
     '<a class="big call" href="tel:' + esc(c.phone) + '" onclick="logCall(\'' + c.id + '\')">اتصل</a>' +
     '<button class="big wa" onclick="waClient(\'' + c.id + '\')">واتساب</button>' +
     '<button class="big log" onclick="openLog(\'' + c.id + '\')">أكشن</button></div>';
+  h += '</div><div class="cd-right">';
   h += '<div class="sec"><h2>سجل الأكشن</h2><span class="c">' + acts.length + ' · مش بيتعدل ولا بيتمسح</span></div>' +
     '<div class="tl">' + (acts.length ? acts.map(actHTML).join('') : '<div class="empty">مفيش نشاط مسجل لسه.</div>') + '</div>';
+  h += '</div></div>';
   return h;
 }
 
@@ -790,6 +844,7 @@ function renderLogin(o) {
       '<img class="lg-logo" src="./assets/logo-320.png" alt="The Consultant" width="96" height="96"/>' +
       '<div class="lg-t">المستشار CRM</div>' +
       '<div class="lg-s">ادخل باسمك والباسورد</div>' +
+      '<div class="card">' +
       '<div class="field"><label>الاسم</label><input id="lg_u" autocomplete="username" placeholder="اسمك زي ما هو في الشيت" value="' + esc(o.name || '') + '"/></div>' +
       '<div class="field"><label>الباسورد (٦ أرقام على الأقل)</label><input id="lg_p" type="password" inputmode="numeric" autocomplete="current-password" value="' + esc(o.pin || '') + '"/></div>' +
       '<div class="field" id="lg_inv_wrap" style="display:' + (showInvite ? 'block' : 'none') + '"><label>كود الإعداد (أول مرة بس)</label><input id="lg_i" inputmode="numeric" value="' + esc(o.invite || '') + '"/></div>' +
@@ -797,6 +852,7 @@ function renderLogin(o) {
       '<button class="btn" id="lg_go">دخول</button>' +
       '<button class="btn ghost" id="lg_diag">لو فيه مشكلة — تشخيص</button>' +
       '<div class="lg-diag" id="lg_diagbox" style="display:none"></div>' +
+      '</div>' +
       '<div class="note">لو أول مرة، هتحتاج كود الإعداد من التيم ليدر.</div>' +
     '</div>';
   const go = document.getElementById('lg_go');
@@ -911,6 +967,11 @@ async function startFromServer() {
     });
   }
   setInterval(checkNotifs, 60000);
+  let _rz = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(_rz);
+    _rz = setTimeout(() => { try { render(); } catch (e) {} }, 220);
+  });
   if (window.DB2) DB2.configure(GATEWAY);
   if (window.DB2 && DB2.configured()) {
     if (!DB2.token()) { renderLogin(); return; }
