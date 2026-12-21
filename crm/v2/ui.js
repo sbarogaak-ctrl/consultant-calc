@@ -84,6 +84,7 @@ if (window.addEventListener) {
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     INSTALL_PROMPT = e;
+    window.__crmInstallReady = true;
     try { render(); } catch (err) {}
   });
   window.addEventListener('appinstalled', () => { INSTALL_PROMPT = null; });
