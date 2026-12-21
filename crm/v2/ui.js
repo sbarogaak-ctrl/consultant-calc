@@ -723,45 +723,93 @@ async function saveNewClient() {
 }
 
 /* ---------- شاشة الدخول ---------- */
-function renderLogin(err) {
+const ERR_AR = {
+  blocked: 'المتصفح مش قادر يوصل للسيرفر. لو بتستخدم Brave، افتح الدروع (الشيلد) واسمح للموقع، أو افتح اللينك من كروم.',
+  timeout: 'السيرفر اتأخر في الرد — جرّب تاني والنت أحسن.',
+  bad_response: 'السيرفر رجّع رد مش مفهوم — جرّب تاني.',
+  auth: 'الجلسة انتهت — ادخل تاني.',
+  bad_credentials: 'الاسم أو الباسورد غلط',
+  too_many_tries: 'محاولات كتير — استنى ربع ساعة',
+  need_invite: 'أول دخول: اكتب كود الإعداد',
+  pin_too_short: 'الباسورد لازم ٦ أرقام على الأقل',
+  server: 'السيرفر رجّع خطأ — جرّب تاني.',
+  not_configured: 'إعداد الاتصال ناقص.',
+  no_storage: 'المتصفح بيمنع التخزين — فعّل الكوكيز للموقع.'
+};
+function errText(code) { return ERR_AR[code] || ('مش قادر أدخل: ' + code); }
+
+function renderLogin(o) {
+  o = o || {};
+  const showInvite = o.err === 'need_invite' || o.showInvite;
   document.getElementById('tabbar').style.display = 'none';
   document.getElementById('app').innerHTML =
     '<div class="login">' +
       '<img class="lg-logo" src="./assets/logo-320.png" alt="The Consultant" width="96" height="96"/>' +
       '<div class="lg-t">المستشار CRM</div>' +
       '<div class="lg-s">ادخل باسمك والباسورد</div>' +
-      '<div class="field"><label>الاسم</label><input id="lg_u" autocomplete="username" placeholder="اسمك زي ما هو في الشيت"/></div>' +
-      '<div class="field"><label>الباسورد (٦ أرقام على الأقل)</label><input id="lg_p" type="password" inputmode="numeric" autocomplete="current-password"/></div>' +
-      '<div class="field" id="lg_inv_wrap" style="display:none"><label>كود الإعداد (أول مرة بس)</label><input id="lg_i" inputmode="numeric"/></div>' +
-      (err ? '<div class="lg-err">' + esc(err) + '</div>' : '') +
+      '<div class="field"><label>الاسم</label><input id="lg_u" autocomplete="username" placeholder="اسمك زي ما هو في الشيت" value="' + esc(o.name || '') + '"/></div>' +
+      '<div class="field"><label>الباسورد (٦ أرقام على الأقل)</label><input id="lg_p" type="password" inputmode="numeric" autocomplete="current-password" value="' + esc(o.pin || '') + '"/></div>' +
+      '<div class="field" id="lg_inv_wrap" style="display:' + (showInvite ? 'block' : 'none') + '"><label>كود الإعداد (أول مرة بس)</label><input id="lg_i" inputmode="numeric" value="' + esc(o.invite || '') + '"/></div>' +
+      (o.err ? '<div class="lg-err">' + esc(errText(o.err)) + (o.detail ? '<div class="lg-det">تفاصيل: ' + esc(o.detail) + '</div>' : '') + '</div>' : '') +
       '<button class="btn" id="lg_go">دخول</button>' +
+      '<button class="btn ghost" id="lg_diag">لو فيه مشكلة — تشخيص</button>' +
+      '<div class="lg-diag" id="lg_diagbox" style="display:none"></div>' +
       '<div class="note">لو أول مرة، هتحتاج كود الإعداد من التيم ليدر.</div>' +
     '</div>';
-  document.getElementById('lg_go').onclick = doLogin;
+  const go = document.getElementById('lg_go');
+  go.onclick = doLogin;
   document.getElementById('lg_p').addEventListener('keydown', (e) => { if (e.key === 'Enter') doLogin(); });
-  document.getElementById('lg_u').focus();
+  document.getElementById('lg_diag').onclick = runDiag;
+  const u = document.getElementById('lg_u');
+  if (!u.value) u.focus(); else document.getElementById('lg_p').focus();
+}
+
+function runDiag() {
+  const box = document.getElementById('lg_diagbox');
+  box.style.display = 'block';
+  box.textContent = 'بيفحص…';
+  const d = (window.DB2 && DB2.diag) ? DB2.diag() : {};
+  const ping = (window.DB2) ? fetch(GATEWAY + '?action=ping', { cache: 'no-store' })
+    .then((r) => r.text())
+    .then((t) => 'ping: ' + (t ? t.slice(0, 40) : 'رد فاضي'))
+    .catch((e) => 'ping: فشل (' + (e && e.name) + ')') : Promise.resolve('ping: مفيش اتصال');
+  ping.then((p) => {
+    box.textContent =
+      'التخزين: ' + (d.storage || '?') + '\n' +
+      'توكن محفوظ: ' + (d.hasToken ? 'أيوه' : 'لأ') + '\n' +
+      'آخر ناقل اشتغل: ' + (d.transport || '—') + '\n' +
+      'أونلاين: ' + (d.online ? 'أيوه' : 'لأ') + '\n' +
+      p + '\n' +
+      'المتصفح: ' + String(d.ua || '').slice(0, 90);
+  });
 }
 
 async function doLogin() {
-  const name = document.getElementById('lg_u').value.trim();
-  const pin = document.getElementById('lg_p').value.trim();
-  const invite = (document.getElementById('lg_i') || {}).value || '';
-  if (!name || !pin) { renderLogin('اكتب الاسم والباسورد'); return; }
+  const nameEl = document.getElementById('lg_u');
+  const pinEl = document.getElementById('lg_p');
+  const invEl = document.getElementById('lg_i');
+  const name = nameEl.value.trim();
+  const pin = pinEl.value.trim();
+  const invite = (invEl || {}).value || '';
+  if (!name || !pin) { renderLogin({ err: 'bad_credentials', name: name, pin: pin, invite: invite, detail: 'الاسم والباسورد مطلوبين' }); return; }
   const btn = document.getElementById('lg_go');
   btn.disabled = true; btn.textContent = 'بيدخل…';
   try {
     await DB2.login(name, pin, invite);
   } catch (e) {
-    const code = String(e.message || e);
+    const code = String((e && e.code) || (e && e.message) || 'server');
     if (code === 'need_invite') {
-      renderLogin('أول دخول: اكتب كود الإعداد');
-      document.getElementById('lg_inv_wrap').style.display = 'block';
-      document.getElementById('lg_u').value = name;
-      document.getElementById('lg_i').focus();
+      renderLogin({ err: 'need_invite', name: name, pin: pin, showInvite: true });
+      const i = document.getElementById('lg_i');
+      if (i) i.focus();
       return;
     }
-    renderLogin(code === 'bad_credentials' ? 'الاسم أو الباسورد غلط' : code === 'too_many_tries' ? 'محاولات كتير، استنى ربع ساعة' : 'مش قادر أدخل: ' + code);
+    renderLogin({ err: code, name: name, pin: pin, invite: invite, showInvite: !!invite, detail: (e && (e.detail || e.message)) || '' });
     return;
+  }
+  const st = DB2.storageOK ? DB2.storageOK() : 'local';
+  if (st === 'memory' && window.NOTIFY) {
+    NOTIFY.toast('تحذير', 'المتصفح بيمنع التخزين — لو الصفحة اتعملت من جديد هتحتاج تدخل تاني.');
   }
   await startFromServer();
 }
@@ -789,8 +837,12 @@ async function startFromServer() {
       document.body.appendChild(bar);
       return;
     }
-    document.getElementById('app').innerHTML = '<div class="empty">مش قادر أجيب البيانات من الشيت.<br/>جرب تاني بعد شوية.</div>' +
-      '<div style="padding:0 16px 20px"><button class="btn" onclick="startFromServer()">حاول تاني</button></div>';
+    const code = String((e && e.code) || (e && e.message) || 'server');
+    document.getElementById('app').innerHTML = '<div class="login">' +
+      '<div class="lg-err">' + esc(errText(code)) +
+      (e && (e.detail || e.message) ? '<div class="lg-det">تفاصيل: ' + esc(e.detail || e.message) + '</div>' : '') + '</div>' +
+      '<button class="btn" onclick="startFromServer()">حاول تاني</button>' +
+      '<button class="btn ghost" onclick="renderLogin()">رجوع للدخول</button></div>';
   }
 }
 
