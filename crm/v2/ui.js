@@ -275,7 +275,7 @@ function clientCardHTML(id) {
   h += '<div class="actions">' +
     '<a class="big call" href="tel:' + esc(c.phone) + '" onclick="logCall(\'' + c.id + '\')">اتصل</a>' +
     '<button class="big wa" onclick="waClient(\'' + c.id + '\')">واتساب</button>' +
-    '<button class="big log" onclick="openLog(\'' + c.id + '\')">+ سجّل أكشن</button></div>';
+    '<button class="big log" onclick="openLog(\'' + c.id + '\')">أكشن</button></div>';
   h += '<div class="sec"><h2>سجل الأكشن</h2><span class="c">' + acts.length + ' · مش بيتعدل ولا بيتمسح</span></div>' +
     '<div class="tl">' + (acts.length ? acts.map(actHTML).join('') : '<div class="empty">مفيش نشاط مسجل لسه.</div>') + '</div>';
   return h;
@@ -486,7 +486,7 @@ function openLog(clientId) {
   const c = S.clients.find((x) => x.id === clientId);
   LOG = { clientId: clientId, type: 'call', result: '', stage: '', nextFollow: '' };
   const panel = document.getElementById('panel');
-  panel.innerHTML = '<h3>سجّل أكشن — ' + esc(c.name) + '</h3>' +
+  panel.innerHTML = '<h3>أكشن — ' + esc(c.name) + '</h3>' +
     '<div class="field"><label>النوع</label><div class="chips" id="types">' +
     ACT_TYPES.filter((t) => t.id !== 'stage').map((t) => '<button class="chip' + (t.id === 'call' ? ' on' : '') + '" data-type="' + t.id + '">' + t.ar + '</button>').join('') +
     '</div></div>' +
