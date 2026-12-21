@@ -26,7 +26,7 @@ function headerHTML(title, sub, back) {
     (back ? '<button class="iconbtn" onclick="back()">→</button>'
           : '<img class="brand" src="./assets/logo-160.png" alt="المستشار" width="34" height="34"/>') +
     '<div class="t"><h1>' + esc(title) + '</h1><div class="s">' + esc(sub || '') + '</div></div>' +
-    '<span class="me-chip">' + esc(S.me || '') + ' · ' + esc(ROLE_AR[(me() || {}).role] || '') + '</span>' +
+    '<span class="me-chip" onclick="accountSheet()">' + esc(S.me || '') + ' · ' + esc(ROLE_AR[(me() || {}).role] || '') + '</span>' +
     '<button class="iconbtn" onclick="newClient()">+</button></div>';
 }
 
@@ -834,6 +834,69 @@ const ERR_AR = {
   no_storage: 'المتصفح بيمنع التخزين — فعّل الكوكيز للموقع.'
 };
 function errText(code) { return ERR_AR[code] || ('مش قادر أدخل: ' + code); }
+
+/* ---------- قفل الشاشة بالبصمة (WebAuthn) + الباسورد كبديل ---------- */
+const BIO_KEY = 'crm.bio.v1';
+function b64url(buf) { return btoa(String.fromCharCode.apply(null, new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+function unb64url(str) { let t = String(str).replace(/-/g, '+').replace(/_/g, '/'); while (t.length % 4) t += '='; const bin = atob(t), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+function bioRec() { try { return JSON.parse(localStorage.getItem(BIO_KEY) || 'null'); } catch (e) { return null; } }
+function lockOn() { return !!bioRec() && !UNLOCKED; }
+function bioSupported() { return !!(window.PublicKeyCredential && navigator.credentials && navigator.credentials.create); }
+async function bioAvailable() { try { if (!bioSupported() || !PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) return false; return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); } catch (e) { return false; } }
+function bioToast(msg) { try { if (window.NOTIFY && NOTIFY.toast) { NOTIFY.toast('البصمة', msg); return; } } catch (e) {} alert(msg); }
+function bioSheet(title, html) { const panel = document.getElementById('panel'); panel.innerHTML = '<h3>' + esc(title) + '</h3>' + html + '<button class="btn ghost wide" style="margin-top:8px" onclick="closeSheet()">إغلاق</button>'; document.getElementById('sheet').classList.add('open'); }
+function logoutNow() { if (window.DB2) DB2.logout(); UNLOCKED = true; closeSheet(); renderLogin(); }
+async function bioEnroll() {
+  if (!bioSupported()) { bioToast('المتصفح ده مش بيدعم البصمة'); return; }
+  const u = (window.DB2 && DB2.user()) || {};
+  const nm = u.name || S.me || 'user';
+  try {
+    const cred = await navigator.credentials.create({ publicKey: {
+      challenge: crypto.getRandomValues(new Uint8Array(32)),
+      rp: { name: 'المستشار CRM', id: location.hostname },
+      user: { id: crypto.getRandomValues(new Uint8Array(16)), name: nm, displayName: nm },
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' },
+      timeout: 60000, attestation: 'none'
+    }});
+    localStorage.setItem(BIO_KEY, JSON.stringify({ id: b64url(cred.rawId), name: nm, at: Date.now() }));
+    UNLOCKED = true; closeSheet(); render(); bioToast('البصمة اتفعّلت — هتفتح بيها المرة الجاية');
+  } catch (e) { bioToast('مقدرتش أفعّل البصمة: ' + ((e && (e.name || e.message)) || 'خطأ')); }
+}
+async function bioAssert() {
+  const r = bioRec(); if (!r) { renderLogin(); return; }
+  try {
+    const a = await navigator.credentials.get({ publicKey: {
+      challenge: crypto.getRandomValues(new Uint8Array(32)),
+      allowCredentials: [{ type: 'public-key', id: unb64url(r.id) }],
+      userVerification: 'required', timeout: 60000
+    }});
+    if (a) { UNLOCKED = true; render(); return; }
+  } catch (e) { bioToast('البصمة ما اتقبلتش — استخدم الباسورد'); }
+}
+function bioRemove() { localStorage.removeItem(BIO_KEY); UNLOCKED = true; closeSheet(); render(); bioToast('قفل البصمة اتشال'); }
+function lockNow() { if (!bioRec()) { bioToast('فعّل البصمة الأول'); return; } UNLOCKED = false; closeSheet(); render(); }
+function bioPasswordFallback() { if (window.DB2) DB2.logout(); UNLOCKED = true; renderLogin(); }
+function renderLock() {
+  const app = document.getElementById('app'); const r = bioRec() || {};
+  app.innerHTML = '<div class="hdr"><img class="brand" src="./assets/logo-160.png" alt="المستشار" width="34" height="34"/><div class="t"><h1>مقفول</h1><div class="s">' + esc(r.name || '') + '</div></div></div>' +
+    '<div class="card" style="text-align:center;padding:28px 16px"><div style="font-size:44px;line-height:1">🔒</div>' +
+    '<h2 style="margin:10px 0 4px">افتح بالبصمة</h2>' +
+    '<p class="mut" style="margin:0 0 16px">البصمة قفل للشاشة على الجهاز ده — الباسورد لسه هو اللي بيدخلك للسيرفر.</p>' +
+    '<button class="btn gold wide" onclick="bioAssert()">افتح بالبصمة</button>' +
+    '<button class="btn ghost wide" style="margin-top:8px" onclick="bioPasswordFallback()">الدخول بالباسورد</button></div>';
+  document.querySelectorAll('.tabbar button').forEach((b) => b.classList.remove('on'));
+}
+function accountSheet() {
+  const u = (window.DB2 && DB2.user()) || {}; const on = !!bioRec();
+  bioSheet('حسابي', '<div class="kv"><span>الاسم</span><b>' + esc(u.name || S.me || '') + '</b></div>' +
+    '<div class="kv"><span>الدور</span><b>' + esc(ROLE_AR[u.role] || '') + '</b></div>' +
+    '<div class="kv"><span>قفل البصمة</span><b>' + (on ? 'مفعّل' : 'مقفول') + '</b></div>' +
+    '<div class="hint" style="margin:10px 0">البصمة قفل للشاشة على الجهاز ده. لو مشتغلتش، الباسورد بيفتح عادي.</div>' +
+    (on ? '<button class="btn ghost wide" onclick="lockNow()">اقفل دلوقتي</button><button class="btn ghost wide" style="margin-top:8px" onclick="bioRemove()">شيل البصمة</button>'
+        : '<button class="btn gold wide" onclick="bioEnroll()">فعّل البصمة</button>') +
+    '<button class="btn ghost wide" style="margin-top:8px" onclick="logoutNow()">خروج</button>');
+}
 
 function renderLogin(o) {
   o = o || {};
