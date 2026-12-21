@@ -49,10 +49,10 @@ function todayHTML() {
   h += installCardHTML();
   h += notifsHTML();
   h += '<div class="kpis">' +
-    '<div class="kpi bad" onclick="goFiltered(\'due\',\'late\')"><div class="n">' + due.length + '</div><div class="l">متابعة متأخرة ← اضغط</div></div>' +
-    '<div class="kpi warn" onclick="goFiltered(\'due\',\'today\')"><div class="n">' + today.length + '</div><div class="l">متابعة النهاردة ← اضغط</div></div>' +
-    '<div class="kpi" onclick="goFiltered(\'stage\',\'waiting\')"><div class="n">' + waiting.length + '</div><div class="l">مستني رد ← اضغط</div></div>' +
-    '<div class="kpi good" onclick="goFiltered(\'due\',\'none\')"><div class="n">' + fresh.length + '</div><div class="l">لسه ما اتواصلش ← اضغط</div></div></div>';
+    '<div class="kpi bad" onclick="goFiltered(\'due\',\'late\')"><div class="n">' + due.length + '</div><div class="l">متابعة متأخرة</div></div>' +
+    '<div class="kpi warn" onclick="goFiltered(\'due\',\'today\')"><div class="n">' + today.length + '</div><div class="l">متابعة النهاردة</div></div>' +
+    '<div class="kpi" onclick="goFiltered(\'stage\',\'waiting\')"><div class="n">' + waiting.length + '</div><div class="l">مستني رد</div></div>' +
+    '<div class="kpi good" onclick="goFiltered(\'due\',\'none\')"><div class="n">' + fresh.length + '</div><div class="l">لسه ما اتواصلش</div></div></div>';
   h += replyRateHTML();
   if (waitingLate.length) h += '<div class="sec"><h2>مستني رد ومتأخر</h2><span class="c">' + waitingLate.length + ' · مردش في المهلة</span></div><div class="list">' + waitingLate.map(rowHTML).join('') + '</div>';
   if (due.length) {
