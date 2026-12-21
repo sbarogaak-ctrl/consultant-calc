@@ -69,7 +69,7 @@ const uid = (p) => p + '_' + Date.now().toString(36) + Math.random().toString(36
 
 /* ---------- state ---------- */
 const S = {
-    route: 'today',
+    route: 'home',
     data: { clients: [], units: [], activities: [] },
     ui: {
         q: '', stage: 'all', dueTab: 'today',
@@ -167,9 +167,12 @@ const ICON = {
     calc: '<rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 7.5h7"/><path d="M8.5 12h1M12 12h1M15.5 12h.01M8.5 16h1M12 16h1M15.5 16h.01"/>'
 };
 const TABS = [
-    { r: 'today', t: 'النهاردة', i: 'home' },
-    { r: 'team', t: 'التيم', i: 'clients' },
+    { r: 'home', t: 'الرئيسية', i: 'home' },
     { r: 'clients', t: 'العملاء', i: 'clients' },
+    { r: 'units', t: 'الوحدات', i: 'units' },
+    { r: 'match', t: 'المطابقة', i: 'match' },
+    { r: 'search', t: 'البحث', i: 'search' },
+    { r: 'calc', t: 'الحاسبة', i: 'calc' },
     { r: 'reports', t: 'تقارير', i: 'calc' }
 ];
 
@@ -667,7 +670,8 @@ function renderScreen() {
     if (S.lock.mode !== 'open') { $('#app').innerHTML = lockHTML(); return; }
     const r = S.route;
     let body = '';
-    if (r === 'today' || r === 'home') body = todayHTML();
+    if (r === 'home') body = homeHTML();
+    else if (r === 'today') body = todayHTML();
     else if (r === 'team') body = teamHTML();
     else if (r === 'reports') body = reportsHTML();
     else if (r === 'clients') body = clientsHTML();
@@ -675,7 +679,7 @@ function renderScreen() {
     else if (r === 'match') body = matchHTML();
     else if (r === 'search') body = searchHTML();
     else if (r === 'calc') body = calcHTML();
-    else body = todayHTML();
+    else body = homeHTML();
     $('#app').innerHTML = headerHTML() + body + tabbarHTML();
     if (r === 'calc') { bindCalcToggles(); updateCalcOut(); }
     I18N.apply($('#app'));
@@ -967,7 +971,6 @@ function clientsHTML() {
         : (S.data.clients.length
             ? `<div class="empty">مفيش عملاء بالفلتر ده.<br>جرّب «الكل» أو غيّر البحث.</div>`
             : `<div class="empty">مفيش عملاء لسه.<br>ابدأ بزرار «عميل جديد» تحت.</div>`)}
-    ${hubCards()}
     <button class="fab" data-act="newClient"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 5v14M5 12h14"/></svg>عميل جديد</button>`;
 }
 
