@@ -5,6 +5,7 @@ let UNLOCKED = false;
    ============================================================ */
 
 function render() {
+  if (window.DB2 && DB2.configured && DB2.configured() && (!DB2.token() || !DB2.user())) { renderLogin(); return; }
   if (lockOn()) { renderLock(); return; }
   if (VIEW.tab === 'team' && !canTeam()) VIEW.tab = 'today';
   const app = document.getElementById('app');
