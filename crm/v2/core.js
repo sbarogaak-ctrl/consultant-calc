@@ -47,7 +47,7 @@ const DB = {
   async read() {
     if (window.DB2 && DB2.configured() && DB2.token()) {
       const d = await DB2.pull();
-      if (d) return hydrate(d);
+      if (d) return hydrateMerge(d);
     }
     if (GATEWAY) {
       const r = await fetch(GATEWAY + '?action=read');
@@ -180,6 +180,26 @@ function mapAction(r) {
     nextFollow: r.next_follow_up || null, auto: false
   };
 }
+/* دمج الفروق (pull بـ since) في الحالة الحالية — مش استبدال */
+function hydrateMerge(d) {
+  if (!d) return S;
+  const clients = (S.clients || []).slice();
+  (d.clients || []).map(mapClient).forEach((m) => {
+    const i = clients.findIndex((x) => x.id === m.id);
+    if (i >= 0) { m.lastContact = clients[i].lastContact; m.nextFollow = clients[i].nextFollow; clients[i] = m; }
+    else clients.push(m);
+  });
+  const actions = (S.actions || []).slice();
+  (d.actions || []).map(mapAction).forEach((m) => { if (!actions.find((x) => x.id === m.id)) actions.push(m); });
+  const st = normalize({
+    clients: clients, actions: actions, campaigns: S.campaigns, users: S.users, blocked: S.blocked,
+    people: (d.scope && d.scope.users ? d.scope.users : S.people),
+    me: (DB2.user() && DB2.user().name) || S.me
+  });
+  st.teams = (d.scope && d.scope.teams) || S.teams || TEAMS;
+  return st;
+}
+
 function hydrate(d) {
   const st = normalize({
     clients: (d.clients || []).map(mapClient),
