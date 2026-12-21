@@ -256,6 +256,7 @@ async function addAction(clientId, data) {
     c.lastContact = a.at;
     if (data.type === 'whatsapp' && !data.stage) c.stage = 'waiting';
   }
+  if (data.stage) queueOp('client.update', { id: clientId, stage: data.stage });
   queueOp('action.add', {
     id: a.id, client_id: clientId, kind: a.type,
     text: a.note || a.result || '', next_follow_up: a.nextFollow || '',
