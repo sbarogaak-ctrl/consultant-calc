@@ -5,7 +5,7 @@
 import * as DB from './db.js';
 import { planCalc, num, isoDate } from '../calc-engine.js';
 import * as SYNC from './sync.js';
-import * as I18N from './i18n.js?v=897281';
+import * as I18N from './i18n.js?v=897397';
 import {
     AREAS, TYPES, STAGES, UNIT_STATUS, PURPOSES, PAY_METHODS, TOUCH_TYPES,
     typeLabel, stageLabel, parseQuery, chipsFor, filterUnits, norm,
@@ -1601,8 +1601,11 @@ function templateText(c) {
 function unitsHTML() {
     const q = S.ui.unitQ.trim();
     const st = S.ui.unitStatus;
+    const uArea = S.ui.uArea || 'all';
+    const uAreas = Array.from(new Set(S.data.units.map((u) => String(u.area || '').trim()).filter(Boolean)));
     const rows = S.data.units
         .filter((u) => st === 'all' || u.status === st)
+        .filter((u) => uArea === 'all' || String(u.area || '').trim() === uArea)
         .filter((u) => !q || [u.project, u.developer, u.area].some((v) => String(v || '').includes(q)))
         .sort((a, b) => Number(a.price || 0) - Number(b.price || 0));
 
@@ -1619,6 +1622,10 @@ function unitsHTML() {
       <button class="f" data-ustatus="all" aria-pressed="${st === 'all'}">الكل</button>
       ${UNIT_STATUS.map((s) => `<button class="f" data-ustatus="${s}" aria-pressed="${st === s}">${s}</button>`).join('')}
     </div>
+    ${uAreas.length ? `<div class="filters">
+      <button class="f" data-uarea="all" aria-pressed="${uArea === 'all'}">كل المناطق</button>
+      ${uAreas.map((x) => `<button class="f" data-uarea="${esc(x)}" aria-pressed="${uArea === x}">${esc(x)}</button>`).join('')}
+    </div>` : ''}
     ${rows.length ? `<section class="card"><div class="list">${rows.map(unitRow).join('')}</div></section>`
         : (S.data.units.length
             ? `<div class="empty">مفيش وحدات بالفلتر ده.<br>جرّب «الكل» أو غيّر البحث.</div>`
@@ -2644,6 +2651,9 @@ function onClick(e) {
 
     const ustat = e.target.closest('[data-ustatus]');
     if (ustat) { S.ui.unitStatus = ustat.dataset.ustatus; render(); return; }
+
+    const uarea = e.target.closest('[data-uarea]');
+    if (uarea) { S.ui.uArea = uarea.dataset.uarea; render(); return; }
 
     const mm = e.target.closest('[data-match]');
     if (mm) { S.ui.matchMode = mm.dataset.match; render(); return; }
