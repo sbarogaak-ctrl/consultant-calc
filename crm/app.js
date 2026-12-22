@@ -667,6 +667,7 @@ function render() {
 
 function renderScreen() {
     if (S.lock.mode !== 'open') { $('#app').innerHTML = lockHTML(); return; }
+    if (needsIdentity()) { $('#app').innerHTML = identityHTML(); return; }
     const r = S.route;
     let body = '';
     if (r === 'home') body = homeHTML();
@@ -2954,6 +2955,8 @@ function onClick(e) {
         case 'syncNow2': syncNowBtn(); break;
         case 'teamAdd': teamAdd(); break;
         case 'teamDel': teamDel(id); break;
+        case 'pickMe': pickMe(id); break;
+        case 'claimLead': claimLead(); break;
         case 'setMe': setMe(id); break;
         case 'impOpen': impOpen(); break;
         case 'impDo': impDo(); break;
@@ -3361,7 +3364,7 @@ const ROLES = [
 ];
 const roleLabel = (id) => { const r = ROLES.find((x) => x.id === id); return r ? (I18N.isEn() ? r.en : r.ar) : String(id || ''); };
 const meRec = () => S.team.find((m) => m.name === S.me && !m.deleted) || null;
-const myRole = () => { const m = meRec(); return m ? m.role : 'lead'; };
+const myRole = () => { const m = meRec(); return m ? m.role : 'seller'; };
 const canEdit = () => myRole() !== 'ops';
 function canSee(c) {
     if (myRole() !== 'seller') return true;
@@ -3385,6 +3388,33 @@ function isLate(c) { const d = deadlineOf(c); return d ? srvNow() > d : false; }
 function lateList() { return activeClients().filter(isLate); }
 
 const READONLY_ACTS = ['newClient', 'saveClient', 'deleteClient', 'reallyDeleteClient', 'editClient', 'impOpen', 'impDo', 'impSheet', 'impGmail', 'impGmailGet', 'newUnit', 'saveUnit', 'deleteUnit', 'openLog', 'saveLog', 'waClient', 'callClient', 'msgClient'];
+
+/* ---------- مين انت؟ أول تشغيل على أي جهاز ---------- */
+const liveTeam = () => (S.team || []).filter((m) => !m.deleted);
+function needsIdentity() {
+    const live = liveTeam();
+    if (!live.length) return true;                 /* مفيش فريق لسه: لازم يتسجل أول عضو */
+    return !S.me || !live.some((m) => m.name === S.me);
+}
+function identityHTML() {
+    const live = liveTeam();
+    const list = live.length
+        ? `<p class="hint-line">${I18N.isEn() ? 'Pick your name - it decides what this device can see.' : 'اختار اسمك — ده اللي بيحدد الجهاز ده يشوف إيه.'}</p>
+           <div class="rows">${live.map((m) => `<button class="btn ghost block" style="margin:0 0 8px;text-align:start" data-act="pickMe" data-id="${esc(m.name)}">
+             <b>${esc(m.name)}</b> <small>${esc(roleLabel(m.role))}</small>${m.phone ? ' · ' + esc(m.phone) : ''}</button>`).join('')}</div>`
+        : `<p class="hint-line">${I18N.isEn() ? 'No team members yet. Register yourself first - this device becomes the team lead.' : 'مفيش أعضاء فريق لسه. سجّل نفسك الأول — الجهاز ده هيبقى تيم ليدر.'}</p>`;
+    const boot = live.length ? '' : `
+      <div class="divider"></div>
+      <div class="field"><label class="field-label">${I18N.isEn() ? 'Your name' : 'اسمك'}</label><span class="input-wrap"><input class="num txt-ar" id="id_name" type="text" autocomplete="off"></span></div>
+      <div class="field"><label class="field-label">${I18N.isEn() ? 'Mobile' : 'الموبايل'}</label><span class="input-wrap"><input class="num" id="id_phone" type="tel" inputmode="tel" autocomplete="off"></span></div>
+      <button class="btn primary block" data-act="claimLead">${I18N.isEn() ? 'This is me - team lead' : 'ده أنا — تيم ليدر'}</button>`;
+    return `
+      <div class="wrap" style="padding:24px 16px 40px">
+        <div class="brand" style="margin-bottom:6px"><b>The Consultant CRM</b></div>
+        <h1 style="font-size:22px;margin:0 0 4px">${I18N.isEn() ? 'Who is this device?' : 'الجهاز ده لمين؟'}</h1>
+        ${list}${boot}
+      </div>`;
+}
 
 function teamSheet() {
     const live = S.team.filter((m) => !m.deleted);
@@ -3415,6 +3445,29 @@ async function teamAdd() {
     toast(I18N.isEn() ? 'Member added' : 'العضو اتضاف');
     syncNow({ quiet: true });
     teamSheet();
+    render();
+}
+async function pickMe(name) {
+    const m = liveTeam().find((x) => x.name === name);
+    if (!m) return;
+    S.me = m.name;
+    await DB.setMeta('me', S.me);
+    render();
+    toast(I18N.isEn() ? 'This device is now ' + S.me : 'الجهاز ده بقى باسم ' + S.me);
+}
+async function claimLead() {
+    const nm = (($('#id_name') || {}).value || '').trim();
+    const ph = (($('#id_phone') || {}).value || '').trim();
+    if (!nm) { toast(I18N.isEn() ? 'Name is required' : 'الاسم مطلوب'); return; }
+    if (!liveTeam().length) {
+        S.team.push({ name: nm, phone: ph, role: 'lead', updatedAt: Date.now() });
+    } else {
+        S.team.push({ name: nm, phone: ph, role: 'seller', updatedAt: Date.now() });
+    }
+    S.me = nm;
+    await DB.setMeta('team', S.team);
+    await DB.setMeta('me', S.me);
+    syncNow({ quiet: true });
     render();
 }
 async function teamDel(name) {
