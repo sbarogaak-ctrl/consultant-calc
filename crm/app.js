@@ -5,7 +5,7 @@
 import * as DB from './db.js';
 import { planCalc, num, isoDate } from '../calc-engine.js';
 import * as SYNC from './sync.js';
-import * as I18N from './i18n.js?v=898288';
+import * as I18N from './i18n.js?v=898323';
 import {
     AREAS, TYPES, STAGES, UNIT_STATUS, PURPOSES, PAY_METHODS, TOUCH_TYPES,
     typeLabel, stageLabel, parseQuery, chipsFor, filterUnits, norm,
@@ -1192,12 +1192,15 @@ async function impFromSheet() {
     const inp = $('#impSheetUrl');
     const url = inp ? inp.value.trim() : '';
     const id = impSheetId_(url);
-    const gw = (window.CRM_CONFIG && window.CRM_CONFIG.gateway) || '';
+    let gw = '';
+    try { gw = localStorage.getItem('crm.gateway') || ''; } catch (e) { gw = ''; }
+    let gkey = '';
+    try { gkey = localStorage.getItem('crm.gateway.key') || ''; } catch (e) { gkey = ''; }
     if (!gw) { box.innerHTML = '<p class="hint-line">' + IMP_T('مفيش بوابة مربوطة', 'No gateway configured') + '</p>'; return; }
     if (!id) { box.innerHTML = '<p class="hint-line">' + IMP_T('اللينك مش لينك شيت صحيح', 'That is not a Google Sheet link') + '</p>'; return; }
     box.innerHTML = '<p class="hint-line">' + IMP_T('بيقرا الشيت…', 'Reading the sheet…') + '</p>';
     try {
-        const r = await fetch(gw + '?action=import.sheet&id=' + encodeURIComponent(id), { cache: 'no-store' });
+        const r = await fetch(gw + '?action=import.sheet&id=' + encodeURIComponent(id) + '&key=' + encodeURIComponent(gkey), { cache: 'no-store' });
         const j = await r.json();
         if (!j || !j.ok) throw new Error((j && j.error) || 'gateway_error');
         const rows = impParseCsv(j.csv);
