@@ -5,7 +5,7 @@
 import * as DB from './db.js';
 import { planCalc, num, isoDate } from '../calc-engine.js';
 import * as SYNC from './sync.js';
-import * as I18N from './i18n.js?v=941042';
+import * as I18N from './i18n.js?v=r941267';
 import {
     AREAS, TYPES, STAGES, UNIT_STATUS, PURPOSES, PAY_METHODS, TOUCH_TYPES,
     typeLabel, stageLabel, parseQuery, chipsFor, filterUnits, norm,
@@ -936,7 +936,7 @@ function reportsHTML() {
       <div class="stat"><span class="k">عملاء</span><span class="v">${all.length}</span></div>
       <div class="stat gold"><span class="k">أنشطة</span><span class="v">${inRange}</span></div>
       <div class="stat"><span class="k">عندهم متابعة</span><span class="v">${withFollow}</span></div>
-      <div class="stat"><span class="k">محجوز ومباع</span><span class="v">${reservedCount()}</span></div>
+      <div class="stat"><span class="k">${I18N.isEn() ? 'Late' : 'متأخر'}</span><span class="v">${lateList().length}</span></div>
     </div>
     <section class="card">
       <div class="card-head"><h2 class="card-title">التيم — العملاء حسب المرحلة</h2><span class="card-hint">${all.length} عميل</span></div>
@@ -1231,7 +1231,7 @@ async function impDo() {
             project: g('project'), unitName: g('unit'), price: g('price') ? digitsOnly(g('price')) : '',
             source: g('source'), notes: g('notes'), stage: 'new', owner: g('owner') || S.me || '',
             nextFollowUp: impNormDate(g('nextFollowUp')),
-            createdAt: Date.now(), updatedAt: Date.now(), interests: []
+            assignedAt: Date.now(), createdAt: Date.now(), updatedAt: Date.now(), interests: []
         };
         try { await DB.put('clients', obj); S.data.clients.push(obj); done++; } catch (e) {}
     }
@@ -1263,6 +1263,7 @@ function clientsHTML() {
         .filter((c) => (stage === 'all' || stage === 'archived' || c.stage === stage))
         .filter((c) => fSrc === 'all' || String(c.source || '').trim() === fSrc)
         .filter((c) => fArea === 'all' || (c.areas || []).indexOf(fArea) > -1)
+        .filter((c) => !S.ui.lateOnly || isLate(c))
         .filter((c) => !q || norm(c.name || '').includes(norm(q)) || phoneMatch(c.phone, q) || (c.areas || []).some((a) => norm(a).includes(norm(q))))
         .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar'));
 
@@ -1279,6 +1280,7 @@ function clientsHTML() {
       <button class="f" data-stage="all" aria-pressed="${stage === 'all'}">الكل</button>
       ${STAGES.map((s) => `<button class="f" data-stage="${s.id}" aria-pressed="${stage === s.id}">${s.label}</button>`).join('')}
       <button class="f" data-stage="archived" aria-pressed="${stage === 'archived'}">مؤرشف</button>
+      <button class="f" data-late="1" aria-pressed="${S.ui.lateOnly ? 'true' : 'false'}">${I18N.isEn() ? 'Late' : 'متأخر'} · ${lateList().length}</button>
     </div>
     ${srcList.length ? `<div class="filters">
       <button class="f" data-fsrc="all" aria-pressed="${fSrc === 'all'}">كل المصادر</button>
@@ -1300,7 +1302,8 @@ function clientsHTML() {
 function clientRow(c) {
     const budget = budgetText(c);
     const areas = (c.areas || []).join(' · ') || 'من غير مناطق';
-    const due = c.nextFollowUp ? (daysDiff(todayISO(), c.nextFollowUp) > 0 ? `<span class="chip bad">متأخر</span>` : '') : `<span class="chip neutral">بدون متابعة</span>`;
+    const due = isLate(c) ? `<span class="chip bad">${I18N.isEn() ? 'Late' : 'متأخر'}</span>`
+        : (c.nextFollowUp ? '' : `<span class="chip neutral">${I18N.isEn() ? 'No follow-up' : 'بدون متابعة'}</span>`);
     const sent = c.lastOffer ? `<span class="chip ok">اتبعتله عرض</span>` : '';
     const arch = c.archivedAt ? `<span class="chip warn">مؤرشف</span>` : '';
     return `<button class="li" data-act="openClient" data-id="${c.id}">
@@ -2690,6 +2693,9 @@ function onClick(e) {
     const stageBtn = e.target.closest('[data-stage]');
     if (stageBtn) { S.ui.stage = stageBtn.dataset.stage; render(); return; }
 
+    const lateBtn = e.target.closest('[data-late]');
+    if (lateBtn) { S.ui.lateOnly = !S.ui.lateOnly; render(); return; }
+
     const fSrc = e.target.closest('[data-fsrc]');
     if (fSrc) { S.ui.fSrc = fSrc.dataset.fsrc; render(); return; }
 
@@ -3155,6 +3161,23 @@ function canSee(c) {
     if (myRole() !== 'seller') return true;
     return String(c && c.owner || '') === String(S.me || '');
 }
+/* ---------- المواعيد النهائية (قاعدة محمود) ----------
+   أول مكالمة: ٣٠ دقيقة من لحظة التوزيع على السيلز.
+   بعد كده: كل ٢٤ ساعة من آخر متابعة. */
+const FIRST_CALL_MS = 30 * 60 * 1000;
+const FOLLOWUP_MS = 24 * 60 * 60 * 1000;
+function deadlineOf(c) {
+    const acts = S.data.activities.filter((a) => a.clientId === c.id);
+    if (!acts.length) {
+        const base = Number(c.assignedAt || c.createdAt || 0);
+        return base ? base + FIRST_CALL_MS : null;
+    }
+    const last = acts.reduce((a, b) => (a.ts > b.ts ? a : b), acts[0]);
+    return Number(last.ts) + FOLLOWUP_MS;
+}
+function isLate(c) { const d = deadlineOf(c); return d ? Date.now() > d : false; }
+function lateList() { return activeClients().filter(isLate); }
+
 const READONLY_ACTS = ['newClient', 'saveClient', 'deleteClient', 'reallyDeleteClient', 'editClient', 'impOpen', 'impDo', 'impSheet', 'newUnit', 'saveUnit', 'deleteUnit', 'openLog', 'saveLog', 'waClient', 'callClient', 'msgClient'];
 
 function teamSheet() {
