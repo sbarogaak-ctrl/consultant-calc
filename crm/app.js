@@ -2232,11 +2232,15 @@ function readCalcForm() {
 
 function updateCalcOut() {
     const c = readCalcForm();
+    /* سنة التسليم هي اللي بيحددها المستخدم — بنحوّلها لتاريخ التسليم (1 يناير) وبنستخدمها في الحساب */
+    const dYear = Number(num(c.deliveryYear)) || 0;
+    const deliveryDate = (dYear >= 2024 && dYear <= 2040) ? `${dYear}-01-01` : c.deliveryDate;
+    c.deliveryDate = deliveryDate;
     const p = {
         price: c.price, downMode: c.downMode, down: c.down, years: c.years, freq: c.freq,
         useInterest: c.useInterest, interestPct: c.interestPct, useEsc: c.useEsc, escalationPct: c.escalationPct,
         balloon: c.balloon, maintenancePct: c.maintenancePct, clubFee: c.clubFee, otherFees: c.otherFees,
-        contractDate: c.contractDate, firstDate: c.firstDate, deliveryDate: c.deliveryDate
+        contractDate: c.contractDate, firstDate: c.firstDate, deliveryDate: deliveryDate
     };
     const R = planCalc(p);
     const inst = $('#calcInst');
@@ -2262,7 +2266,13 @@ function updateCalcOut() {
         ...(R.interestTotal > 0 ? [['الفايدة والزيادة', money(R.interestTotal) + ' ج.م']] : []),
         ['إجمالي المدفوع', money(R.totalPaid) + ' ج.م'],
         ['المدفوع قبل التسليم', `${money(R.paidBeforeDelivery)} ج.م`],
-        ...(R.fees > 0 ? [['الرسوم الإضافية', money(R.fees) + ' ج.م'], ['السعر شامل الرسوم', money(R.effectivePrice) + ' ج.م']] : [])
+        ...(R.fees > 0 ? [
+            [`الصيانة ${R.maintenancePct}%`, money0(R.maintenance) + ' ج.م'],
+            ...(R.club > 0 ? [['النادي', money0(R.club) + ' ج.م']] : []),
+            ...(R.other > 0 ? [['أخرى', money0(R.other) + ' ج.م']] : []),
+            ['إجمالي الرسوم', money(R.fees) + ' ج.م'],
+            ['السعر شامل الرسوم', money(R.effectivePrice) + ' ج.م']
+        ] : [])
     ].map(([k, v]) => `<div class="row"><span class="lab">${k}</span><span class="val money">${v}</span></div>`).join('');
 }
 
