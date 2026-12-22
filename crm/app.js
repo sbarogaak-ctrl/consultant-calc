@@ -79,7 +79,7 @@ const S = {
     },
     calc: {
         price: '', downMode: 'percent', down: '30', years: '5', freq: 'monthly',
-        useInterest: false, interestPct: '10', useEsc: false, escalationPct: '10', balloon: '0', deliveryYear: '',
+        useInterest: false, interestPct: '10', useEsc: false, escalationPct: '10', balloon: '0', deliveryYear: '', deliveryExact: '',
         maintenancePct: '', clubFee: '0', otherFees: '0',
         contractDate: todayISO(), firstDate: addMonthsISO(todayISO(), 1), deliveryDate: addMonthsISO(todayISO(), 18)
     },
@@ -2263,6 +2263,8 @@ function calcHTML() {
         <div class="field"><div class="field-top"><span class="field-label">سنة التسليم <span class="opt">اختياري</span></span></div>
           <span class="input-wrap"><input class="num" id="c_deliveryYear" type="number" min="2024" max="2040" value="${esc(c.deliveryYear || '')}" placeholder="—"></span></div>
       </div>
+      <div class="field"><div class="field-top"><span class="field-label">تاريخ تسليم محدد <span class="opt">اختياري — لو عندك التاريخ الفعلي</span></span></div>
+        <span class="input-wrap"><input class="num" id="c_deliveryExact" type="date" value="${esc(c.deliveryExact || '')}"></span></div>
     </section>
 
     <section class="card">
@@ -2292,6 +2294,7 @@ function calcHTML() {
     <section class="card">
       <div class="card-head"><h2 class="card-title">الأرقام</h2><span class="card-hint">كل رقم وازاي اتجاب</span></div>
       <div class="rows" id="calcRows"></div>
+      <p class="note" id="calcRangeNote" hidden></p>
     </section>
     <div style="height:96px" aria-hidden="true"></div>`;
 }
@@ -2310,6 +2313,7 @@ function readCalcForm() {
     c.years = g('c_years');
     c.balloon = g('c_balloon');
     c.deliveryYear = g('c_deliveryYear');
+    c.deliveryExact = g('c_deliveryExact');
     c.maintenancePct = g('c_maint');
     c.clubFee = g('c_club');
     c.otherFees = g('c_other');
@@ -2322,7 +2326,10 @@ function updateCalcOut() {
     const c = readCalcForm();
     /* سنة التسليم هي اللي بيحددها المستخدم — بنحوّلها لتاريخ التسليم (1 يناير) وبنستخدمها في الحساب */
     const dYear = Number(num(c.deliveryYear)) || 0;
-    const deliveryDate = (dYear >= 2024 && dYear <= 2040) ? `${dYear}-01-01` : c.deliveryDate;
+    const exact = String(c.deliveryExact || '').trim();
+    const yearOnly = !exact && dYear >= 2024 && dYear <= 2040;
+    const deliveryDate = exact || (yearOnly ? `${dYear}-01-01` : c.deliveryDate);
+    const deliveryEnd = exact ? exact : (yearOnly ? `${dYear}-12-31` : c.deliveryDate);
     c.deliveryDate = deliveryDate;
     const p = {
         price: c.price, downMode: c.downMode, down: c.down, years: c.years, freq: c.freq,
@@ -2331,6 +2338,13 @@ function updateCalcOut() {
         contractDate: c.contractDate, firstDate: c.firstDate, deliveryDate: deliveryDate
     };
     const R = planCalc(p);
+    const R2 = (deliveryEnd && deliveryEnd !== deliveryDate) ? planCalc(Object.assign({}, p, { deliveryDate: deliveryEnd })) : R;
+    const rangeMoney = (a, b) => {
+        const x = Math.round(Number(a) || 0);
+        const y = Math.round(Number(b) || 0);
+        if (x === y) return `${money(x)} ج.م`;
+        return `من ${money(Math.min(x, y))} لـ ${money(Math.max(x, y))} ج.م`;
+    };
     const inst = $('#calcInst');
     if (!inst) return;
     if (!R.ok) {
@@ -2353,17 +2367,22 @@ function updateCalcOut() {
         ['إجمالي الأقساط', money(R.totalInstalments) + ' ج.م'],
         ...(R.interestTotal > 0 ? [['الفايدة والزيادة', money(R.interestTotal) + ' ج.م']] : []),
         ['إجمالي المدفوع', money(R.totalPaid) + ' ج.م'],
-        ['تاريخ التسليم', R.deliveryDate ? fmtDate(isoOf(R.deliveryDate)) : '—'],
+        ['تاريخ التسليم', exact ? fmtDate(isoOf(exact)) : (yearOnly ? `${dYear} — من يناير لـ ديسمبر` : (R.deliveryDate ? fmtDate(isoOf(R.deliveryDate)) : '—'))],
         ...(R.fees > 0 ? [
             [`الصيانة ${R.maintenancePct}%`, money0(R.maintenance) + ' ج.م'],
             ...(R.club > 0 ? [['النادي', money0(R.club) + ' ج.م']] : []),
             ...(R.other > 0 ? [['أخرى', money0(R.other) + ' ج.م']] : []),
             ['إجمالي الرسوم', money(R.fees) + ' ج.م'],
-            ['السعر شامل الرسوم', money(R.effectivePrice) + ' ج.م']
+            ['إجمالي التعاقد شامل الرسوم', money(R.effectivePrice) + ' ج.م']
         ] : []),
-        ['إجمالي المدفوع لحد الاستلام', R.deliveryDate ? `${money(R.paidUntilDelivery)} ج.م` : '—'],
-        ['من غير الرسوم', R.deliveryDate ? `${money(R.paidBeforeDelivery)} ج.م` : '—']
+        ['المدفوع لحد الاستلام', R.deliveryDate ? rangeMoney(R.paidBeforeDelivery, R2.paidBeforeDelivery) : '—'],
+        ['المتبقي بعد الاستلام', R.deliveryDate ? rangeMoney(R.effectivePrice - R.paidBeforeDelivery, R2.effectivePrice - R2.paidBeforeDelivery) : '—']
     ].map(([k, v]) => `<div class="row"><span class="lab">${k}</span><span class="val money">${v}</span></div>`).join('');
+    const note = $('#calcRangeNote');
+    if (note) {
+        note.hidden = !yearOnly;
+        note.textContent = yearOnly ? `المدفوع لحد الاستلام والمتبقي معروضين كنطاق (يناير ← ديسمبر ${dYear}) لأن ميعاد التسليم الفعلي جوه السنة مش محدد. حدد «تاريخ تسليم محدد» لو عندك التاريخ من المطور.` : '';
+    }
 }
 
 function fillCalcFromUnit(unitId) {
@@ -3327,7 +3346,7 @@ function onInput(e) {
     if (t.id === 'unitSearch') { S.ui.unitQ = t.value; renderKeep(t.id); return; }
     if (t.id === 'smartQ') { S.ui.searchQ = t.value; return; }
     if (t.id === 'actSearch') { S.ui.actQ = t.value; openAllActivity(); const el = $('#actSearch'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } return; }
-    if (['c_price', 'c_down', 'c_years', 'c_balloon', 'c_int', 'c_esc', 'c_deliveryYear', 'c_maint', 'c_club', 'c_other'].includes(t.id)) { updateCalcOut(); return; }
+    if (['c_price', 'c_down', 'c_years', 'c_balloon', 'c_int', 'c_esc', 'c_deliveryYear', 'c_deliveryExact', 'c_maint', 'c_club', 'c_other'].includes(t.id)) { updateCalcOut(); return; }
 }
 
 function bindCalcToggles() {
