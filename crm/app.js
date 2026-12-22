@@ -778,11 +778,7 @@ function homeHTML() {
       <div class="stat"><span class="k">حجز وقفل</span><span class="v">${reservedCount()}</span></div>
     </div>
 
-    ${notifGranted() ? '' : `<section class="card" style="border-color:#6b5327">
-      <div class="card-head"><h2 class="card-title">فعّل الإشعارات</h2><span class="card-hint">عشان المتابعات توصلك</span></div>
-      <p class="hint-line">${notifLine()}</p>
-      <button class="btn primary block" style="margin:8px 0 0" data-act="enableNotif">فعّل الإشعارات</button>
-    </section>`}
+    ${notifCard()}
 
     <div class="search">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
@@ -848,40 +844,105 @@ function homeRow(c, today) {
 /* ---------- clients ---------- */
 
 /* ================= الشكل الجديد: النهاردة · التيم · تقارير ================= */
+/* ---------- إشعارات: الحالة الحقيقية مش إذن المتصفح لوحده ----------
+   Brave (وأي متصفح بيمنع push) بيرجع Notification.permission = granted
+   من غير أي subscription، فالمعيار هنا هو اشتراك OneSignal الفعّال. */
+function isBraveBrowser() {
+    try {
+        if (navigator.brave && typeof navigator.brave.isBrave === 'function') return true;
+        const br = navigator.userAgentData && navigator.userAgentData.brands;
+        if (br && br.some((x) => /Brave/i.test((x && x.brand) || ''))) return true;
+    } catch (e) {}
+    return false;
+}
+function osApi() {
+    try { return window.OneSignal && window.OneSignal.User && window.OneSignal.User.PushSubscription ? window.OneSignal : null; } catch (e) { return null; }
+}
+function osSubId() {
+    const os = osApi();
+    try { return os ? (os.User.PushSubscription.id || '') : ''; } catch (e) { return ''; }
+}
+function osOptedIn() {
+    const os = osApi();
+    if (!os) return false;
+    try { return os.User.PushSubscription.optedIn === true && !!osSubId(); } catch (e) { return false; }
+}
+function notifState() {
+    if (typeof Notification === 'undefined' || !('serviceWorker' in navigator) || !('PushManager' in window)) return 'unsupported';
+    if (Notification.permission === 'denied') return 'denied';
+    if (!osApi()) return 'loading';
+    if (osOptedIn()) return 'on';
+    if (isBraveBrowser()) return 'brave';
+    if (Notification.permission === 'granted') return 'grantedNoSub';
+    return 'off';
+}
+function notifGranted() { return notifState() === 'on'; }
+
 function notifLine() {
-    if (typeof Notification === 'undefined') return 'المتصفح ده مش بيدعم إشعارات النظام.';
-    if (Notification.permission === 'granted') return 'الإشعارات شغالة على الجهاز ده.';
-    if (Notification.permission === 'denied') return 'الإشعارات مرفوضة من المتصفح — فعّلها من إعدادات الموقع: القفل جنب اللينك ← الإشعارات ← السماح.';
-    return 'الإشعارات لسه ما اتفعلتش — افتح الإعدادات وفعّلها عشان توصلك المتابعات.';
+    switch (notifState()) {
+        case 'on': return 'الإشعارات شغالة على الجهاز ده.';
+        case 'unsupported': return 'المتصفح ده مش بيدعم إشعارات النظام — افتح الـCRM من Chrome على الأندرويد.';
+        case 'denied': return 'الإشعارات مرفوضة من المتصفح — فعّلها من إعدادات الموقع: القفل جنب اللينك ← الإشعارات ← السماح.';
+        case 'brave': return 'Brave بيقفل الإشعارات افتراضيًا — افتح الـCRM من Chrome، أو شغّل «استخدام خدمات جوجل للدفع» من إعدادات Brave.';
+        case 'grantedNoSub': return 'المتصفح مسموح بس مفيش اشتراك فعّال — دوس «فعّل الإشعارات» تاني، ولو فضلت كده افتح من Chrome.';
+        case 'loading': return 'بنجهّز الإشعارات… استنى ثانية، ولو مظهرتش اعمل تحديث للصفحة.';
+        default: return 'الإشعارات لسه ما اتفعلتش — دوس «فعّل الإشعارات» عشان توصلك المتابعات.';
+    }
 }
 
-/* تفعيل الإشعارات: OneSignal الأول، وبعدين طلب المتصفح المباشر.
-   الزرار ده ظاهر دايمًا في الرئيسية والإعدادات بدل ما نستنى prompt تلقائي. */
-function notifGranted() {
-    try { return typeof Notification !== 'undefined' && Notification.permission === 'granted'; } catch (e) { return false; }
+function notifCard() {
+    if (notifGranted()) return '';
+    const st = notifState();
+    const title = st === 'brave' ? 'الإشعارات مقفولة على Brave' : (st === 'denied' ? 'الإشعارات مرفوضة' : 'فعّل الإشعارات');
+    const btn = (st === 'unsupported' || st === 'denied') ? '' : `<button class="btn primary block" style="margin:8px 0 0" data-act="enableNotif">فعّل الإشعارات</button>`;
+    return `<section class="card" style="border-color:#6b5327">
+      <div class="card-head"><h2 class="card-title">${title}</h2><span class="card-hint">عشان المتابعات توصلك</span></div>
+      <p class="hint-line">${notifLine()}</p>
+      ${btn}
+    </section>`;
 }
 
-function enableNotifications_() {
-    const finish = (ok) => {
-        try { toast(ok ? 'الإشعارات اتفعّلت ✓' : 'الإشعارات مرفوضة — فعّلها من إعدادات الموقع (القفل جنب اللينك ← الإشعارات ← السماح)'); } catch (e) {}
+/* تفعيل الإشعارات: OneSignal هو المصدر، والاشتراك الفعّال هو شرط «مفعّلة». */
+async function enableNotifications_() {
+    const st = notifState();
+    if (st === 'unsupported') { toast('المتصفح ده مش بيدعم الإشعارات — افتح الـCRM من Chrome على الأندرويد'); return; }
+    if (st === 'denied') { toast('الإشعارات مرفوضة — فعّلها من إعدادات الموقع (القفل جنب اللينك ← الإشعارات ← السماح)'); return; }
+    if (st === 'on') { toast('الإشعارات مفعّلة ✓'); return; }
+    let granted = false;
+    try {
+        const os = osApi();
+        if (os && os.Notifications && os.Notifications.requestPermission) granted = !!(await os.Notifications.requestPermission());
+        else if (typeof Notification !== 'undefined' && Notification.requestPermission) granted = (await Notification.requestPermission()) === 'granted';
+    } catch (e) { granted = false; }
+    try {
+        const os = osApi();
+        if (os && os.User.PushSubscription.optIn) await os.User.PushSubscription.optIn();
+    } catch (e) {}
+    for (let i = 0; i < 12 && !osOptedIn(); i++) await new Promise((r) => setTimeout(r, 500));
+    render();
+    if (osOptedIn()) { toast('الإشعارات اتفعّلت ✓'); return; }
+    if (isBraveBrowser()) toast('Brave بيقفل الإشعارات — افتح الـCRM من Chrome، أو شغّل «استخدام خدمات جوجل للدفع» من إعدادات Brave');
+    else if (granted) toast('المتصفح مسموح بس مفيش اشتراك فعّال — جرّب من Chrome أو اعمل تحديث للصفحة');
+    else toast('الإشعارات مرفوضة — فعّلها من إعدادات الموقع (القفل جنب اللينك ← الإشعارات ← السماح)');
+}
+
+/* أول ما الاشتراك يتغير (قبول الإذن، تسجيل الجهاز، إلغاء الاشتراك) الكارت يتحدّث */
+function notifWatch() {
+    const hook = (os) => {
+        try { os.User.PushSubscription.addEventListener('change', () => render()); } catch (e) {}
+        try { os.Notifications.addEventListener('permissionChange', () => render()); } catch (e) {}
         render();
     };
-    const askBrowser = () => {
-        if (typeof Notification === 'undefined') { toast('المتصفح ده مش بيدعم الإشعارات'); return; }
-        Notification.requestPermission().then((p) => finish(p === 'granted')).catch(() => finish(false));
-    };
     try {
-        const OS = window.OneSignal;
-        if (OS && OS.Notifications && OS.Notifications.requestPermission) {
-            OS.Notifications.requestPermission().then((ok) => finish(!!ok)).catch(askBrowser);
-            return;
-        }
+        if (window.OneSignal && window.OneSignal.User) hook(window.OneSignal);
+        else if (window.OneSignalDeferred) window.OneSignalDeferred.push(hook);
     } catch (e) {}
-    askBrowser();
 }
 
 function notifButton() {
     if (notifGranted()) return '';
+    const st = notifState();
+    if (st === 'unsupported' || st === 'denied') return '';
     return `<button class="btn primary block" style="margin:8px 0 0" data-act="enableNotif">فعّل الإشعارات</button>`;
 }
 
@@ -2657,7 +2718,8 @@ function settingsHTML() {
     const b = S.meta.lastBackupAt ? fmtDateTime(S.meta.lastBackupAt) : 'لسه مفيش';
     return `
     <div class="rows">
-      <div class="row"><span class="lab">الإشعارات</span><span class="val">${notifGranted() ? 'مفعّلة ✓' : 'مقفولة'}</span></div>
+      <div class="row"><span class="lab">الإشعارات</span><span class="val">${notifGranted() ? 'مفعّلة ✓' : (notifState() === 'denied' ? 'مرفوضة' : (notifState() === 'brave' ? 'مقفولة على Brave' : 'مقفولة'))}</span></div>
+      <p class="hint-line">${notifLine()}</p>
       ${notifButton()}
     </div>
     <div class="divider"></div>
@@ -3854,6 +3916,7 @@ async function init() {
     const draft = await DB.getMeta('calcDraft', null);
     if (draft && typeof draft === 'object') S.calc = Object.assign(S.calc, draft);
     render();
+    notifWatch();
     document.addEventListener('click', onClick);
     document.addEventListener('input', onInput);
     document.addEventListener('change', onChange);
