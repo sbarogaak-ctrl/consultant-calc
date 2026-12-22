@@ -3614,7 +3614,7 @@ async function init() {
     setInterval(autoSync, 120000);
     window.addEventListener('online', autoSync);
     // expose a tiny read-only hook for the automated checks
-    window.__crm = { state: S, DB, sync: SYNC, csync: CSYNC, syncNow: syncNow };
+    window.__crm = { state: S, DB, sync: SYNC, csync: CSYNC, syncNow: syncNow, impParseCsv: impParseCsv, impReadXlsx: impReadXlsx, impGmailGet: impGmailGet, impAnalyze: impAnalyze };
 }
 
 /* the service worker must be registered even if the app boots after the load event */
