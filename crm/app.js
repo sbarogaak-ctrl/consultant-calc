@@ -2250,8 +2250,8 @@ function gwBlockHTML() {
     <div class="rows">
       <div class="row"><span class="lab">${I18N.isEn() ? 'Google Sheet gateway' : 'بوابة Google Sheet'}</span><span class="val">${on ? (I18N.isEn() ? 'connected' : 'مربوطة') : (I18N.isEn() ? 'not set' : 'مش متظبطة')}</span></div>
     </div>
-    <div class="field"><label class="field-label">${I18N.isEn() ? 'Gateway URL' : 'لينك البوابة'}</label><input id="gw_url" type="url" value="${esc(url)}" placeholder="https://script.google.com/macros/s/.../exec" /></div>
-    <div class="field"><label class="field-label">${I18N.isEn() ? 'Key' : 'المفتاح'}</label><input id="gw_key" value="${esc(key)}" placeholder="••••" /></div>
+    <div class="field"><label class="field-label">${I18N.isEn() ? 'Gateway URL' : 'لينك البوابة'}</label><span class="input-wrap"><input class="num" id="gw_url" type="url" dir="ltr" value="${esc(url)}" placeholder="https://script.google.com/macros/s/.../exec"></span></div>
+    <div class="field"><label class="field-label">${I18N.isEn() ? 'Key' : 'المفتاح'}</label><span class="input-wrap"><input class="num" id="gw_key" dir="ltr" value="${esc(key)}" placeholder="••••"></span></div>
     <div style="display:flex;gap:8px">
       <button class="btn ghost" data-act="saveGw">${I18N.isEn() ? 'Save' : 'احفظ'}</button>
       <button class="btn ghost" data-act="testGw">${I18N.isEn() ? 'Test' : 'اختبر'}</button>
@@ -3332,8 +3332,8 @@ function teamSheet() {
     openSheet(I18N.isEn() ? 'Team & roles' : 'الفريق والأدوار', `
       <div class="rows">${rows}</div>
       <div class="divider"></div>
-      <div class="field"><label class="field-label">${I18N.isEn() ? 'Name' : 'الاسم'}</label><input id="tm_name" /></div>
-      <div class="field"><label class="field-label">${I18N.isEn() ? 'Phone' : 'الموبايل'}</label><input id="tm_phone" inputmode="tel" /></div>
+      <div class="field"><label class="field-label">${I18N.isEn() ? 'Name' : 'الاسم'}</label><span class="input-wrap"><input class="num txt-ar" id="tm_name" type="text" autocomplete="off"></span></div>
+      <div class="field"><label class="field-label">${I18N.isEn() ? 'Phone' : 'الموبايل'}</label><span class="input-wrap"><input class="num" id="tm_phone" type="tel" inputmode="tel" autocomplete="off"></span></div>
       <div class="field"><label class="field-label">${I18N.isEn() ? 'Role' : 'الدور'}</label>
         <span class="input-wrap"><select class="sel" id="tm_role">${ROLES.map((r) => `<option value="${r.id}">${esc(roleLabel(r.id))}</option>`).join('')}</select></span></div>
       <button class="btn primary block" data-act="teamAdd">${I18N.isEn() ? 'Add member' : 'أضف عضو'}</button>`);
