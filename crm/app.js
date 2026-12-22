@@ -2273,14 +2273,15 @@ function updateCalcOut() {
         ...(R.interestTotal > 0 ? [['الفايدة والزيادة', money(R.interestTotal) + ' ج.م']] : []),
         ['إجمالي المدفوع', money(R.totalPaid) + ' ج.م'],
         ['تاريخ التسليم', R.deliveryDate ? fmtDate(isoOf(R.deliveryDate)) : '—'],
-        ['المدفوع قبل التسليم', R.deliveryDate ? `${money(R.paidBeforeDelivery)} ج.م` : '—'],
         ...(R.fees > 0 ? [
             [`الصيانة ${R.maintenancePct}%`, money0(R.maintenance) + ' ج.م'],
             ...(R.club > 0 ? [['النادي', money0(R.club) + ' ج.م']] : []),
             ...(R.other > 0 ? [['أخرى', money0(R.other) + ' ج.م']] : []),
             ['إجمالي الرسوم', money(R.fees) + ' ج.م'],
             ['السعر شامل الرسوم', money(R.effectivePrice) + ' ج.م']
-        ] : [])
+        ] : []),
+        ['إجمالي المدفوع لحد الاستلام', R.deliveryDate ? `${money(R.paidUntilDelivery)} ج.م` : '—'],
+        ['من غير الرسوم', R.deliveryDate ? `${money(R.paidBeforeDelivery)} ج.م` : '—']
     ].map(([k, v]) => `<div class="row"><span class="lab">${k}</span><span class="val money">${v}</span></div>`).join('');
 }
 
