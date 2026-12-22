@@ -1162,6 +1162,10 @@ function impOpen() {
       <div class="field"><label class="field-label">${IMP_T('أو لينك Google Sheet', 'Or a Google Sheet link')}</label>
         <div style="display:flex;gap:8px"><input id="impSheetUrl" type="url" placeholder="https://docs.google.com/spreadsheets/d/..." style="flex:1" />
         <button class="btn ghost" data-act="impSheet">${IMP_T('اقرا', 'Read')}</button></div></div>
+      <div class="divider"></div>
+      <p class="hint-line">${IMP_T('أو هات المرفق من جيميل — أحدث ملف CSV أو Excel وصلك على البوابة.', 'Or pull the attachment from Gmail - the newest CSV or Excel sent to the gateway inbox.')}</p>
+      <button class="btn ghost block" data-act="impGmail">${IMP_T('استورد من جيميل', 'Import from Gmail')}</button>
+      <div id="impMail"></div>
       <div id="impOut"></div>`);
     setTimeout(() => {
         const inp = $('#impFile');
@@ -1185,6 +1189,51 @@ function impOpen() {
     }, 30);
 }
 
+async function impGmailList() {
+    const gw = gwGet('crm.gateway'), key = gwGet('crm.gateway.key');
+    const box = $('#impMail');
+    if (!box) return;
+    if (!gw || !key) { box.innerHTML = '<p class="hint-line">' + IMP_T('البوابة مش متظبطة — ظبطها من الإعدادات.', 'Gateway not set up - set it in Settings.') + '</p>'; return; }
+    box.innerHTML = '<p class="hint-line">' + IMP_T('بيدور على مرفقات…', 'Looking for attachments…') + '</p>';
+    try {
+        const r = await fetch(gw + '?action=gmail.list&key=' + encodeURIComponent(key) + '&days=60', { cache: 'no-store' });
+        const j = await r.json();
+        if (!j || !j.ok) throw new Error((j && j.error) || 'gmail_list_failed');
+        const items = j.items || [];
+        if (!items.length) { box.innerHTML = '<p class="hint-line">' + IMP_T('مفيش مرفقات CSV أو Excel في آخر ٦٠ يوم.', 'No CSV or Excel attachments in the last 60 days.') + '</p>'; return; }
+        box.innerHTML = items.map((it) => `<button class="btn ghost block" style="margin:6px 0;text-align:start" data-act="impGmailGet" data-id="${esc(it.msgId)}" data-name="${esc(it.name)}">
+          <b>${esc(it.name)}</b><br><small>${esc(it.from || '')} · ${esc(new Date(Number(it.date || 0)).toLocaleDateString())}</small></button>`).join('');
+    } catch (e) {
+        box.innerHTML = '<p class="hint-line">' + esc((e && e.message) || 'error') + '</p>';
+    }
+}
+async function impGmailGet(msgId, name) {
+    const gw = gwGet('crm.gateway'), key = gwGet('crm.gateway.key');
+    const box = $('#impMail');
+    if (!gw || !key) return;
+    box.innerHTML = '<p class="hint-line">' + IMP_T('بينزّل المرفق…', 'Downloading the attachment…') + '</p>';
+    try {
+        const r = await fetch(gw + '?action=gmail.get&key=' + encodeURIComponent(key) + '&msgId=' + encodeURIComponent(msgId) + '&name=' + encodeURIComponent(name), { cache: 'no-store' });
+        const j = await r.json();
+        if (!j || !j.ok) throw new Error((j && j.error) || 'gmail_get_failed');
+        const bin = atob(String(j.b64 || ''));
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const lower = String(name || j.name || '').toLowerCase();
+        const rows = (lower.endsWith('.csv') || lower.endsWith('.txt'))
+            ? impParseCsv(new TextDecoder('utf-8').decode(bytes))
+            : await impReadXlsx(new Blob([bytes]));
+        if (!rows.length) { box.innerHTML = '<p class="hint-line">' + IMP_T('الملف فاضي.', 'The file is empty.') + '</p>'; return; }
+        IMP.rows = rows;
+        IMP.headers = rows[0].map((h) => String(h || '').trim());
+        IMP.fileName = name || j.name || 'gmail';
+        IMP.map = impGuessMap(IMP.headers);
+        box.innerHTML = '<p class="hint-line">' + esc(IMP.fileName) + '</p>';
+        impRender();
+    } catch (e) {
+        box.innerHTML = '<p class="hint-line">' + esc((e && e.message) || 'error') + '</p>';
+    }
+}
 function impSheetId_(url) {
     const m = String(url || '').match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
     return m ? m[1] : '';
@@ -2903,6 +2952,8 @@ function onClick(e) {
         case 'impOpen': impOpen(); break;
         case 'impDo': impDo(); break;
         case 'impSheet': impFromSheet(); break;
+        case 'impGmail': impGmailList(); break;
+        case 'impGmailGet': impGmailGet(id, act.dataset.name); break;
         case 'saveCode': saveCode(); break;
         case 'confirmRecovery': confirmRecovery(); break;
         case 'copyRecovery': copyRecovery(); break;
@@ -3327,7 +3378,7 @@ function deadlineOf(c) {
 function isLate(c) { const d = deadlineOf(c); return d ? srvNow() > d : false; }
 function lateList() { return activeClients().filter(isLate); }
 
-const READONLY_ACTS = ['newClient', 'saveClient', 'deleteClient', 'reallyDeleteClient', 'editClient', 'impOpen', 'impDo', 'impSheet', 'newUnit', 'saveUnit', 'deleteUnit', 'openLog', 'saveLog', 'waClient', 'callClient', 'msgClient'];
+const READONLY_ACTS = ['newClient', 'saveClient', 'deleteClient', 'reallyDeleteClient', 'editClient', 'impOpen', 'impDo', 'impSheet', 'impGmail', 'impGmailGet', 'newUnit', 'saveUnit', 'deleteUnit', 'openLog', 'saveLog', 'waClient', 'callClient', 'msgClient'];
 
 function teamSheet() {
     const live = S.team.filter((m) => !m.deleted);
