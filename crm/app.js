@@ -1537,6 +1537,14 @@ async function saveClientInner(id, force) {
         createdAt: prev ? prev.createdAt : Date.now(),
         updatedAt: Date.now()
     });
+    const CF = ['name','phone','project','unitName','price','source','owner','stage','nextFollowUp','notes'];
+    obj.fieldTimes = Object.assign({}, (prev && prev.fieldTimes) || {});
+    const nowTs = Date.now();
+    for (const f of CF) {
+        const before = prev ? String(prev[f] == null ? '' : prev[f]) : '';
+        const after = String(obj[f] == null ? '' : obj[f]);
+        if (!prev || before !== after) obj.fieldTimes[f] = nowTs;
+    }
     if (prev) pushInterest(obj, d);
     else obj.interests = [{ at: Date.now(), areas: d.areas, types: d.types, purpose: d.purpose, payMethod: d.payMethod, budgetFrom: d.budgetFrom, budgetTo: d.budgetTo }];
 
@@ -2214,7 +2222,8 @@ function clientToRow(c) {
         id: c.id || '', name: c.name || '', phone: c.phone || '', project: c.project || '',
         unit: c.unitName || '', price: c.price || '', source: c.source || '', owner: c.owner || '',
         stage: c.stage || '', 'follow up': c.nextFollowUp || '', notes: c.notes || '',
-        updatedAt: String(c.updatedAt || 0), deleted: c.deletedAt ? '1' : ''
+        updatedAt: String(c.updatedAt || 0), deleted: c.deletedAt ? '1' : '',
+        fieldTimes: JSON.stringify(c.fieldTimes || {})
     };
 }
 function rowToClient(r) {
@@ -2224,9 +2233,59 @@ function rowToClient(r) {
         source: String(r.source || ''), owner: String(r.owner || ''), stage: String(r.stage || 'new'),
         nextFollowUp: String(r['follow up'] || ''), notes: String(r.notes || ''),
         updatedAt: Number(r.updatedAt || 0), areas: [], types: [], interests: [],
+        fieldTimes: (function (v) { try { return typeof v === 'string' && v ? JSON.parse(v) : (v || {}); } catch (e) { return {}; } })(r.fieldTimes),
         archivedAt: String(r.deleted || '') === '1' ? Date.now() : null
     };
 }
+const CFIELDS = ['name','phone','project','unitName','price','source','owner','stage','nextFollowUp','notes'];
+function addConflict(c, field, localValue, remoteValue) {
+    const key = c.id + '|' + field;
+    const list = S.conflicts || (S.conflicts = []);
+    const at = Date.now();
+    const ex = list.find((x) => x.key === key);
+    if (ex) { ex.localValue = localValue; ex.remoteValue = remoteValue; ex.at = at; }
+    else list.push({ key: key, clientId: c.id, name: c.name || '', field: field, localValue: localValue, remoteValue: remoteValue, at: at });
+    if (list.length > 200) list.splice(0, list.length - 200);
+    DB.setMeta('conflicts', list);
+}
+function fieldLabel(f) {
+    const m = { name: 'الاسم', phone: 'الموبايل', project: 'المشروع', unitName: 'الوحدة', price: 'السعر', source: 'المصدر', owner: 'المسؤول', stage: 'المرحلة', nextFollowUp: 'ميعاد المتابعة', notes: 'ملاحظات' };
+    return m[f] || f;
+}
+async function resolveConflict(key, take) {
+    const list = S.conflicts || [];
+    const i = list.findIndex((x) => x.key === key);
+    if (i < 0) return;
+    const c = list[i];
+    const cl = S.data.clients.find((x) => x.id === c.clientId);
+    if (cl) {
+        const val = take === 'remote' ? c.remoteValue : c.localValue;
+        cl[c.field] = val;
+        cl.fieldTimes = Object.assign({}, cl.fieldTimes || {}, { [c.field]: Date.now() });
+        cl.updatedAt = Date.now();
+        await DB.put('clients', cl);
+    }
+    list.splice(i, 1);
+    await DB.setMeta('conflicts', list);
+    syncNow({ quiet: true });
+    conflictSheet();
+    render();
+}
+function conflictSheet() {
+    const list = (S.conflicts || []).slice().sort((a, b) => b.at - a.at);
+    openSheet(I18N.isEn() ? 'Needs review' : 'محتاج مراجعة', list.length
+        ? list.map((c) => `<div class="rows" style="margin-bottom:10px">
+            <div class="row"><span class="lab">${esc(c.name || c.clientId)}</span><span class="val">${esc(fieldLabel(c.field))}</span></div>
+            <div class="row"><span class="lab">${I18N.isEn() ? 'On this device' : 'على الجهاز ده'}</span><span class="val">${esc(c.localValue || '—')}</span></div>
+            <div class="row"><span class="lab">${I18N.isEn() ? 'From the sheet' : 'من الشيت'}</span><span class="val">${esc(c.remoteValue || '—')}</span></div>
+            <div style="display:flex;gap:8px;margin:6px 0 0">
+              <button class="btn ghost" data-act="cfLocal" data-id="${esc(c.key)}">${I18N.isEn() ? 'Keep this device' : 'خلّي المحلي'}</button>
+              <button class="btn ghost" data-act="cfRemote" data-id="${esc(c.key)}">${I18N.isEn() ? 'Take the sheet' : 'خد من الشيت'}</button>
+            </div></div>`).join('')
+        : `<p class="hint-line">${I18N.isEn() ? 'Nothing needs review.' : 'مفيش حاجة محتاجة مراجعة.'}</p>`);
+    sheetReopen(() => conflictSheet());
+}
+
 async function syncNow(opts) {
     const gw = gwGet('crm.gateway');
     const key = gwGet('crm.gateway.key');
@@ -2260,10 +2319,25 @@ async function syncNow(opts) {
             remote.syncedAt = Date.now();
             const local = S.data.clients.find((c) => c.id === remote.id);
             if (!local) { await DB.put('clients', remote); S.data.clients.push(remote); pulled++; }
-            else if (Number(remote.updatedAt) > Number(local.updatedAt || 0)) {
-                Object.assign(local, remote, { syncedAt: Date.now() });
-                await DB.put('clients', local);
-                pulled++;
+            else {
+                const lastSync = Number(local.syncedAt || 0);
+                const lt = local.fieldTimes || {}, rt = remote.fieldTimes || {};
+                let tookRemote = false;
+                for (const f of CFIELDS) {
+                    const lv = String(local[f] == null ? '' : local[f]);
+                    const rv = String(remote[f] == null ? '' : remote[f]);
+                    if (lv === rv) { if (Number(rt[f] || 0) > Number(lt[f] || 0)) { local.fieldTimes = Object.assign({}, lt, { [f]: rt[f] }); } continue; }
+                    const lft = Number(lt[f] || 0), rft = Number(rt[f] || 0);
+                    const localEdited = lft > lastSync, remoteEdited = rft > lastSync;
+                    if (localEdited && remoteEdited) { addConflict(local, f, lv, rv); continue; }
+                    if (rft > lft) { local[f] = remote[f]; local.fieldTimes = Object.assign({}, local.fieldTimes, { [f]: rft }); tookRemote = true; }
+                }
+                if (tookRemote) { local.updatedAt = Number(remote.updatedAt) || Date.now(); }
+                if (tookRemote || Number(remote.updatedAt) > Number(local.updatedAt || 0)) {
+                    local.syncedAt = Date.now();
+                    await DB.put('clients', local);
+                    pulled++;
+                } else { local.syncedAt = Date.now(); await DB.put('clients', local); }
             }
         }
         const srvT = Number(j2.serverTime || 0);
@@ -2353,6 +2427,7 @@ function settingsHTML() {
     <div class="rows">
       <div class="row"><span class="lab">${I18N.isEn() ? 'This device' : 'الجهاز ده'}</span><span class="val">${esc(S.me || (I18N.isEn() ? 'not set' : 'مش متحدد'))}</span></div>
       <div class="row"><span class="lab">${I18N.isEn() ? 'Role' : 'الدور'}</span><span class="val">${esc(roleLabel(myRole()))}</span></div>
+      ${(S.conflicts && S.conflicts.length) ? `<button class="btn ghost block" style="margin:8px 0 0" data-act="conflictSheet">${I18N.isEn() ? 'Needs review' : 'محتاج مراجعة'} (${S.conflicts.length})</button>` : ''}
       <button class="btn ghost block" style="margin:8px 0 0" data-act="teamSheet">${I18N.isEn() ? 'Team & roles' : 'الفريق والأدوار'}</button>
     </div>
     <div class="divider"></div>
@@ -2956,6 +3031,9 @@ function onClick(e) {
         case 'teamAdd': teamAdd(); break;
         case 'teamDel': teamDel(id); break;
         case 'pickMe': pickMe(id); break;
+        case 'conflictSheet': conflictSheet(); break;
+        case 'cfLocal': resolveConflict(id, 'local'); break;
+        case 'cfRemote': resolveConflict(id, 'remote'); break;
         case 'claimLead': claimLead(); break;
         case 'setMe': setMe(id); break;
         case 'impOpen': impOpen(); break;
@@ -3351,6 +3429,7 @@ async function loadData() {
     S.data = { clients, units, activities };
     S.meta.lastBackupAt = await DB.getMeta('lastBackupAt', null);
     S.team = (await DB.getMeta('team', [])) || [];
+    S.conflicts = (await DB.getMeta('conflicts', [])) || [];
     S.me = (await DB.getMeta('me', '')) || '';
 }
 
@@ -3437,6 +3516,7 @@ function teamSheet() {
     sheetReopen(() => teamSheet());
 }
 async function teamAdd() {
+    if (myRole() !== 'lead') { toast(I18N.isEn() ? 'Team lead only' : 'التيم ليدر بس'); return; }
     const name = ($('#tm_name') || {}).value ? $('#tm_name').value.trim() : '';
     const phone = ($('#tm_phone') || {}).value ? $('#tm_phone').value.trim() : '';
     const role = ($('#tm_role') || {}).value || 'seller';
@@ -3471,6 +3551,7 @@ async function claimLead() {
     render();
 }
 async function teamDel(name) {
+    if (myRole() !== 'lead') { toast(I18N.isEn() ? 'Team lead only' : 'التيم ليدر بس'); return; }
     const m = S.team.find((x) => x.name === name);
     if (!m) return;
     m.deleted = true;
