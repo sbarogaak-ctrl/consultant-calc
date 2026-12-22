@@ -61,15 +61,14 @@ td{font-size:11.5px}
   <div><h1>محلل الوحدة</h1><div class="sub">نطاق السعر لكل مشروع · ومقارنة وحدة بوحدة</div></div>
 </header>
 
-<div class="cov" id="cov"></div>
-
 <div class="tabs">
-  <div class="tab on" data-t="1">نطاق مشروع</div>
+  <div class="tab on" data-t="3">جاهز للاستلام</div>
+  <div class="tab" data-t="1">نطاق مشروع</div>
   <div class="tab" data-t="2">قارن وحدة</div>
-  <div class="tab" data-t="3">جاهز للاستلام</div>
 </div>
 
-<div id="tab1">
+<div id="tab1" class="hide">
+  <div class="cov" id="cov"></div>
   <div class="card">
     <label for="p1">المشروع والنوع</label>
     <select id="p1"></select>
@@ -92,7 +91,7 @@ td{font-size:11.5px}
   </div>
 </div>
 
-<div id="tab3" class="hide">
+<div id="tab3">
   <div class="cov" id="cov2" style="background:rgba(227,200,138,.10);border-color:rgba(227,200,138,.35);color:#f0e3c2"></div>
   <div class="card">
     <label for="p3">المشروع (جاهز للاستلام)</label>
@@ -106,7 +105,7 @@ td{font-size:11.5px}
   </div>
 </div>
 
-<div class="card">
+<div class="card hide" id="cardAll">
   <div style="font-size:13.5px;color:var(--gold);font-weight:600">كل النطاقات (<span id="cnt"></span>)</div>
   <div style="overflow-x:auto"><table style="min-width:430px"><thead><tr><th style="width:30%">المشروع</th><th style="width:16%">النوع</th><th style="width:9%">وحدات</th><th style="width:21%">النطاق /م²</th><th class="c-date" style="width:12%">تاريخ الملف</th><th class="c-smp" style="width:12%">العينة</th></tr></thead><tbody id="tbl"></tbody></table></div>
   <div class="note">كل رقم من ملف من ملفات محمود، ومكتوب معاه تاريخ الملف. الأرقام أسعار معروضة قابلة للتفاوض، مش صفقات بيع.</div>
@@ -144,7 +143,7 @@ function render1(){
   out.classList.remove('hide');
   var single = p.sample === 'single';
   var html = '';
-  html += '<div style="margin-top:12px">' + badge(p.sample) + (p.stale === 'stale' ? '<span class="badge b-stale">سعر قديم</span>' : '') +
+  html += '<div style="margin-top:12px">' + badge(p.sample) + (p.date < '2025-01-01' ? '<span class="badge b-stale">نطاق تاريخي</span>' : '<span class="badge b-ok">ملف حديث</span>') +
           (p.typeKnown ? '' : '<span class="badge b-stale">النوع مش معلن</span>') +
           (p.conf ? '<span class="badge b-stale">' + p.conf + ' أسعار متعارضة</span>' : '') + '</div>';
   html += '<div class="big" style="margin-top:8px">' + (single ? fmt(p.min) + ' ج/م²' : fmt(p.min) + ' — ' + fmt(p.max) + ' ج/م²') + '</div>';
@@ -163,7 +162,7 @@ function render1(){
   html += '<div class="cell"><div class="k">تاريخ الملف</div><div class="v">' + p.date + '</div></div>';
   html += '</div>';
   html += '<div class="note">المصدر: ' + p.src + '</div>';
-  html += '<div class="note">التاريخ ده تاريخ آخر تعديل للملف على Drive، مش تاريخ عرض السعر — مفيش ملف في مكتبته مكتوب فيه تاريخ عرض.</div>';
+  html += '<div class="note">التاريخ ده تاريخ آخر تعديل للملف على Drive، مش تاريخ عرض السعر — مفيش ملف في مكتبته مكتوب فيه تاريخ عرض. والسعر نفسه أقدم من كده، أكيد.</div>';
   if (!p.typeKnown) html += '<div class="warn">النوع مش معلن في المصدر — النطاق ده ممكن يخلط سكني وتجاري، خده كمؤشر مش كحكم.</div>';
   if (p.sample === 'small') html += '<div class="warn">عينة صغيرة (' + p.n + ' وحدات) — النطاق مؤشر مبدئي.</div>';
   if (p.conf) html += '<div class="warn">' + p.conf + ' وحدة ليها أكتر من سعر في المصدر. الوحدة محسوبة مرة واحدة في العدد، وأسعارها كلها داخلة النطاق — يعني الفرق ده من الملف نفسه مش من التحليل.</div>';
@@ -217,7 +216,7 @@ document.getElementById('go2').addEventListener('click', function(){
   document.getElementById('cov2').innerHTML =
     '<b>طبقة تانية منفصلة — مش من ملفات محمود.</b> ' + c.projects + ' مشروع · ' + c.devs + ' مطور · ' + c.regions + ' مناطق · ' + c.rows + ' صف، سعر المتر معلن في ' + c.rows_ppm + '. ' +
     'فيهم <b>' + c.projects_ok + ' مشروع</b> عنده ٥ عينات أو أكتر. ' +
-    'الحالة: <b>' + L.date_status + '</b>. ' + L.note;
+    'الحالة: <b>' + L.date_status + '</b> — عمره شهر. ' + L.note;
 
   var s3 = document.getElementById('p3'), out = document.getElementById('out3');
   L.projects.forEach(function(p,i){
@@ -279,6 +278,7 @@ document.querySelectorAll('.tab').forEach(function(t){
     document.getElementById('tab1').classList.toggle('hide', n !== '1');
     document.getElementById('tab2').classList.toggle('hide', n !== '2');
     document.getElementById('tab3').classList.toggle('hide', n !== '3');
+    var ca = document.getElementById('cardAll'); if (ca) ca.classList.toggle('hide', n !== '1');
   });
 });
 var Q = new URLSearchParams(location.search);
