@@ -127,7 +127,7 @@ function planCalc(p) {
   const other = Number.isFinite(num(p.otherFees)) ? Math.max(0, Math.round(num(p.otherFees))) : 0;
   const fees = maintenance + club + other;
   const financed = price - down - balloon;
-  if (price > 0 && financed <= 0) errors.push('المقدم ودفعة التسليم بيغطّوا السعر كله، فمفيش مبلغ للتقسيط.');
+  if (price > 0 && financed < 0) errors.push('المقدم ودفعة التسليم أكبر من سعر الوحدة — راجع الأرقام.');
 
   const contractDate = parseDate(p.contractDate);
   const firstDate = parseDate(p.firstDate);
@@ -156,6 +156,23 @@ function planCalc(p) {
   };
   if (errors.length || !firstDate) return R;
 
+ /* كاش: المقدم (مع دفعة التسليم لو موجودة) بيغطي السعر كله — مفيش أقساط ومفيش كسر */
+ if (financed === 0) {
+ const all = [{ index: 0, date: contractDate || firstDate, amount: down, interest: 0, balance: 0, kind: 'down' }];
+ const dl0 = deliveryDate || null;
+ const paid0 = dl0 ? all.filter(r => r.date <= dl0).reduce((a, r) => a + r.amount, 0) : 0;
+ return Object.assign(R, {
+ ok: true, errors: [], cash: true, n: 0, instalment: 0, lastInstalment: 0, maxInstalment: 0,
+ totalInstalments: 0, interestTotal: 0, totalPaid: down, monthlyEquivalent: 0,
+ paidBeforeDelivery: paid0, pctBeforeDelivery: down > 0 ? paid0 / down : 0,
+ remainingAfterDelivery: down - paid0,
+ paidUntilDelivery: dl0 ? paid0 + fees : 0,
+ pctPaidUntilDelivery: dl0 && price + fees > 0 ? (paid0 + fees) / (price + fees) : 0,
+ restAfterDelivery: price + fees - (dl0 ? paid0 + fees : 0),
+ lastDate: null, rows: all
+ });
+ }
+
   const cfg = { financed, n, perYear, periodicRate: ratePct / 100 / perYear, escalation: escPct / 100, first: firstDate };
   const first = solveFirst(cfg);
   const rows = schedule(cfg, first);
@@ -167,7 +184,7 @@ function planCalc(p) {
   const totalPaid = down + totalInst + balloon;
   const months = years * 12;
   const dl = deliveryDate || null;
-  const paidBefore = dl ? all.filter(r => r.date <= dl).reduce((a, r) => a + r.amount, 0) : 0;
+  const paidBefore = dl ? all.filter(r => r.kind !== 'balloon' && r.date <= dl).reduce((a, r) => a + r.amount, 0) : 0;
 
   return Object.assign(R, {
     ok: true, errors: [],
@@ -175,7 +192,7 @@ function planCalc(p) {
     lastInstalment: lastRow.amount,
     maxInstalment: Math.max(...rows.map(r => r.amount)),
     totalInstalments: totalInst,
-    interestTotal: totalInst + balloon - financed,
+    interestTotal: totalInst - financed,
     totalPaid,
     monthlyEquivalent: months > 0 ? totalInst / months : 0,
     paidBeforeDelivery: paidBefore,
@@ -185,7 +202,7 @@ function planCalc(p) {
     paidUntilDelivery: dl ? paidBefore + fees : 0,
     pctPaidUntilDelivery: dl && price + fees > 0 ? (paidBefore + fees) / (price + fees) : 0,
     restAfterDelivery: price + fees - (dl ? paidBefore + fees : 0),
-    lastDate: lastRow.date,
+    lastDate: (() => { const ins = rows.filter(r => r.kind === 'instalment'); return ins.length ? ins[ins.length - 1].date : (rows.length ? rows[0].date : null); })(),
     rows: all
   });
 }
