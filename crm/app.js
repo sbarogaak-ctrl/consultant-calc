@@ -658,6 +658,7 @@ function ensureLockTimer() {
 function render() {
     try {
         renderScreen();
+        osIdentify_();
         if (S.lock.mode === 'open') clearLockTimer();
         else ensureLockTimer();
     } catch (err) {
@@ -1348,9 +1349,35 @@ async function assignDo() {
         n++;
     }
     toast(I18N.isEn() ? n + ' leads assigned to ' + owner : 'اتوزع ' + n + ' ليد على ' + owner);
+    if (n) pushNotify_(owner, 'ليدز جديدة عليك', (n === 1 ? 'ليد جديد اتوزّع عليك' : n + ' ليد اتوزّعوا عليك'), '');
     syncNow({ quiet: true });
     closeSheet();
     render();
+}
+
+/* ── إشعارات التشغيل (OneSignal) ───────────────────────────────────────
+   الإرسال بيتم من البوابة، مفتاح OneSignal مش موجود هنا خالص. */
+window.__crmNotify = true;
+let osIdent = '';
+function pushNotify_(externalId, title, body) {
+    try {
+        const gw = gwGet('crm.gateway'), key = gwGet('crm.gateway.key');
+        if (!gw || !key || !externalId) return;
+        const p = new URLSearchParams({ action: 'push.send', key: key, title: title, body: body, external_id: externalId, url: 'https://sbarogaak-ctrl.github.io/consultant-calc/crm/' });
+        fetch(gw + '?' + p.toString(), { method: 'GET' }).catch(function () {});
+    } catch (e) {}
+}
+function osIdentify_() {
+    try {
+        if (!S.me || osIdent === S.me) return;
+        osIdent = S.me;
+        const me = S.me, role = myRole() || 'seller';
+        const go = function (OneSignal) {
+            try { OneSignal.login(me); OneSignal.User.addTags({ role: role, name: me }); } catch (e) {}
+        };
+        if (window.OneSignal && window.OneSignal.login) go(window.OneSignal);
+        else if (window.OneSignalDeferred) window.OneSignalDeferred.push(go);
+    } catch (e) {}
 }
 
 function clientsHTML() {
@@ -2375,6 +2402,11 @@ async function syncNow(opts) {
             if (tookRemote) { local.updatedAt = Math.max(Number(local.updatedAt || 0), Number(remote.updatedAt || 0)); pulled++; }
             if (!keepLocal) local.syncedAt = Date.now();
             await DB.put('clients', local);
+        }
+        if (conflictsFound) {
+            const leads = (S.team || []).filter(function (m) { return m.role === 'lead' && !m.deleted; }).map(function (m) { return m.name; });
+            const targets = leads.length ? leads : (S.me ? [S.me] : []);
+            for (const nm of targets) pushNotify_(nm, 'ليد محتاج مراجعة', conflictsFound + (conflictsFound === 1 ? ' تعارض محتاج مراجعة' : ' تعارضات محتاجة مراجعة'), '');
         }
         const srvT = Number(j2.serverTime || 0);
         if (srvT) { const sk = srvT - Date.now(); if (Math.abs(sk) > 60000) gwSet('crm.skew', String(sk)); }
