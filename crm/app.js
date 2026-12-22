@@ -849,6 +849,36 @@ function notifLine() {
     return 'الإشعارات لسه ما اتفعلتش — افتح الإعدادات وفعّلها عشان توصلك المتابعات.';
 }
 
+/* تفعيل الإشعارات: OneSignal الأول، وبعدين طلب المتصفح المباشر.
+   الزرار ده ظاهر دايمًا في الرئيسية والإعدادات بدل ما نستنى prompt تلقائي. */
+function notifGranted() {
+    try { return typeof Notification !== 'undefined' && Notification.permission === 'granted'; } catch (e) { return false; }
+}
+
+function enableNotifications_() {
+    const finish = (ok) => {
+        try { toast(ok ? 'الإشعارات اتفعّلت ✓' : 'الإشعارات مرفوضة — فعّلها من إعدادات الموقع (القفل جنب اللينك ← الإشعارات ← السماح)'); } catch (e) {}
+        render();
+    };
+    const askBrowser = () => {
+        if (typeof Notification === 'undefined') { toast('المتصفح ده مش بيدعم الإشعارات'); return; }
+        Notification.requestPermission().then((p) => finish(p === 'granted')).catch(() => finish(false));
+    };
+    try {
+        const OS = window.OneSignal;
+        if (OS && OS.Notifications && OS.Notifications.requestPermission) {
+            OS.Notifications.requestPermission().then((ok) => finish(!!ok)).catch(askBrowser);
+            return;
+        }
+    } catch (e) {}
+    askBrowser();
+}
+
+function notifButton() {
+    if (notifGranted()) return '';
+    return `<button class="btn primary block" style="margin:8px 0 0" data-act="enableNotif">فعّل الإشعارات</button>`;
+}
+
 function todayHTML() {
     const t = todayISO();
     const all = activeClients();
@@ -876,6 +906,7 @@ function todayHTML() {
     <section class="card">
       <div class="card-head"><h2 class="card-title">الإشعارات</h2><button class="linkish" data-act="openSettings">إعدادات الإشعارات</button></div>
       <p class="hint-line">${notifLine()}</p>
+      ${notifButton()}
     </section>
     ${block('متابعة متأخرة', late)}
     ${block('متابعة النهاردة', dueToday)}
@@ -2619,6 +2650,11 @@ async function testGw() {
 function settingsHTML() {
     const b = S.meta.lastBackupAt ? fmtDateTime(S.meta.lastBackupAt) : 'لسه مفيش';
     return `
+    <div class="rows">
+      <div class="row"><span class="lab">الإشعارات</span><span class="val">${notifGranted() ? 'مفعّلة ✓' : 'مقفولة'}</span></div>
+      ${notifButton()}
+    </div>
+    <div class="divider"></div>
     ${gwBlockHTML()}
     <div class="rows">
       <div class="row"><span class="lab">${I18N.isEn() ? 'Last sync' : 'آخر مزامنة'}</span><span class="val">${CSYNC.lastAt ? fmtDateTime(CSYNC.lastAt) : (I18N.isEn() ? 'never' : 'لسه')}</span></div>
@@ -3234,6 +3270,7 @@ function onClick(e) {
         case 'closeSheet': closeSheet(); break;
         case 'toggleLang': toggleLang(); break;
         case 'openSettings': openSettings(); break;
+        case 'enableNotif': enableNotifications_(); break;
         case 'teamSheet': teamSheet(); break;
         case 'saveGw': saveGw(); break;
         case 'testGw': testGw(); break;
