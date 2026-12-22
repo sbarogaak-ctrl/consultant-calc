@@ -108,7 +108,7 @@ td{font-size:11.5px}
 
 <div class="card">
   <div style="font-size:13.5px;color:var(--gold);font-weight:600">كل النطاقات (<span id="cnt"></span>)</div>
-  <div style="overflow-x:auto"><table style="min-width:430px"><thead><tr><th style="width:30%">المشروع</th><th style="width:16%">النوع</th><th style="width:9%">وحدات</th><th style="width:21%">النطاق /م²</th><th class="c-date" style="width:12%">التاريخ</th><th class="c-smp" style="width:12%">العينة</th></tr></thead><tbody id="tbl"></tbody></table></div>
+  <div style="overflow-x:auto"><table style="min-width:430px"><thead><tr><th style="width:30%">المشروع</th><th style="width:16%">النوع</th><th style="width:9%">وحدات</th><th style="width:21%">النطاق /م²</th><th class="c-date" style="width:12%">تاريخ الملف</th><th class="c-smp" style="width:12%">العينة</th></tr></thead><tbody id="tbl"></tbody></table></div>
   <div class="note">كل رقم من ملف من ملفات محمود، ومكتوب معاه تاريخ الملف. الأرقام أسعار معروضة قابلة للتفاوض، مش صفقات بيع.</div>
 </div>
 </div>
@@ -121,7 +121,8 @@ document.getElementById('cov').innerHTML =
   'التغطية: <b>'+cov.projects_ok+' مجموعة</b> فيها عينات كافية، من أصل <b>'+cov.projects_total+'</b>. '+
   'و'+cov.projects_small+' مجموعة عينة صغيرة، و'+cov.projects_single+' مجموعة بسعر واحد. '+
   'إجمالي <b>'+cov.units_priced+' وحدة مسعّرة</b> بعد دمج '+cov.dup_rows_removed+' صف مكرر. النوع معلن في '+ (cov.units_priced-cov.units_type_unknown) +' وحدة' + (cov.units_type_from_sheet ? ' (منها '+cov.units_type_from_sheet+' من اسم الشيت في المصدر)' : '') + '، و'+cov.units_type_unknown+' لسه مش معلن. '+
-  'و'+cov.units_conflict+' وحدة ليها أكتر من سعر في المصدر (كل أسعارها داخلة النطاق، ومحسوبة مرة واحدة).';
+  'و'+cov.units_conflict+' وحدة ليها أكتر من سعر في المصدر (كل أسعارها داخلة النطاق، ومحسوبة مرة واحدة). '+
+  'كل التواريخ تحت هي تاريخ آخر تعديل للملف، مش تاريخ عرض السعر.';
 document.getElementById('cnt').textContent = D.projects.length;
 
 var s1 = document.getElementById('p1'), s2 = document.getElementById('p2');
@@ -159,9 +160,10 @@ function render1(){
   html += '<div class="cell"><div class="k">وحدات مسعّرة</div><div class="v">' + p.n + '</div></div>';
   html += '<div class="cell"><div class="k">النوع</div><div class="v">' + (p.group || 'مش معلن') + '</div></div>';
   html += '<div class="cell"><div class="k">التشطيب</div><div class="v">' + (p.fin || '—') + '</div></div>';
-  html += '<div class="cell"><div class="k">تاريخ السعر</div><div class="v">' + p.date + '</div></div>';
+  html += '<div class="cell"><div class="k">تاريخ الملف</div><div class="v">' + p.date + '</div></div>';
   html += '</div>';
   html += '<div class="note">المصدر: ' + p.src + '</div>';
+  html += '<div class="note">التاريخ ده تاريخ آخر تعديل للملف على Drive، مش تاريخ عرض السعر — مفيش ملف في مكتبته مكتوب فيه تاريخ عرض.</div>';
   if (!p.typeKnown) html += '<div class="warn">النوع مش معلن في المصدر — النطاق ده ممكن يخلط سكني وتجاري، خده كمؤشر مش كحكم.</div>';
   if (p.sample === 'small') html += '<div class="warn">عينة صغيرة (' + p.n + ' وحدات) — النطاق مؤشر مبدئي.</div>';
   if (p.conf) html += '<div class="warn">' + p.conf + ' وحدة ليها أكتر من سعر في المصدر. الوحدة محسوبة مرة واحدة في العدد، وأسعارها كلها داخلة النطاق — يعني الفرق ده من الملف نفسه مش من التحليل.</div>';
@@ -240,7 +242,7 @@ document.getElementById('go2').addEventListener('click', function(){
     h += '<div class="note">أنواع الوحدات: ' + p.types.map(function(t){ return t[0] + ' (' + t[1] + ')'; }).join(' · ') + '</div>';
     if (p.fins.length) h += '<div class="note">التشطيب: ' + p.fins.map(function(t){ return t[0] + ' (' + t[1] + ')'; }).join(' · ') + '</div>';
     if (p.deliv.length) h += '<div class="note">الاستلام: ' + p.deliv.map(function(t){ return t[0] + ' (' + t[1] + ')'; }).join(' · ') + '</div>';
-    h += '<div class="warn">الملف مفيهوش تاريخ. الأرقام دي معروضة في الشيت اللي وصلنا، ومش مؤكد إنها أسعار الشهر ده.</div>';
+    h += '<div class="warn">تاريخ الشيت ٢٥ نوفمبر ٢٠٢٦ (محمود قاله بنفسه). أي مشروع اتغيّر سعره بعد كده مش محدّث هنا.</div>';
     out.innerHTML = h;
   }
   s3.addEventListener('change', render3);
