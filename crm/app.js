@@ -2292,57 +2292,43 @@ async function syncNow(opts) {
     if (!gw || !key) return { skipped: 'not_configured' };
     if (CSYNC.busy) return { skipped: 'busy' };
     CSYNC.busy = true;
-    let pushed = 0, pulled = 0;
+    let pushed = 0, pulled = 0, teamPushed = 0, teamMerged = 0, conflictsFound = 0;
     try {
-        const dirty = S.data.clients.filter((c) => !c.syncedAt || Number(c.updatedAt || 0) > Number(c.syncedAt || 0));
-        const tKey = teamKey();
-        const teamDirty = tKey !== String((await DB.getMeta('teamSyncedKey', '')) || '');
-        let teamPushed = 0;
-        if (dirty.length || teamDirty) {
-            const rows = dirty.map(clientToRow);
-            const payload = { action: 'push', key: key, rows: rows };
-            if (teamDirty && S.team.length) payload.team = S.team.map((m) => ({ name: m.name || '', phone: m.phone || '', role: m.role || 'seller', updatedAt: String(m.updatedAt || Date.now()), deleted: m.deleted ? '1' : '' }));
-            const r = await fetch(gw, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload), cache: 'no-store' });
-            const j = await r.json();
-            if (!j || !j.ok) throw new Error((j && j.error) || 'push_failed');
-            const now = Date.now();
-            for (const c of dirty) { c.syncedAt = now; await DB.put('clients', c); }
-            pushed = dirty.length;
-            if (teamDirty) { await DB.setMeta('teamSyncedKey', tKey); teamPushed = payload.team ? payload.team.length : 0; }
-        }
+        /* 1) الشيت الأول: نسحب ونعمل دمج على مستوى الخانة قبل أي رفع */
         const r2 = await fetch(gw + '?action=pull&key=' + encodeURIComponent(key), { cache: 'no-store' });
         const j2 = await r2.json();
         if (!j2 || !j2.ok) throw new Error((j2 && j2.error) || 'pull_failed');
         for (const row of (j2.rows || [])) {
             const remote = rowToClient(row);
             if (!remote.id) continue;
-            remote.syncedAt = Date.now();
             const local = S.data.clients.find((c) => c.id === remote.id);
-            if (!local) { await DB.put('clients', remote); S.data.clients.push(remote); pulled++; }
-            else {
-                const lastSync = Number(local.syncedAt || 0);
-                const lt = local.fieldTimes || {}, rt = remote.fieldTimes || {};
-                let tookRemote = false;
-                for (const f of CFIELDS) {
-                    const lv = String(local[f] == null ? '' : local[f]);
-                    const rv = String(remote[f] == null ? '' : remote[f]);
-                    if (lv === rv) { if (Number(rt[f] || 0) > Number(lt[f] || 0)) { local.fieldTimes = Object.assign({}, lt, { [f]: rt[f] }); } continue; }
-                    const lft = Number(lt[f] || 0), rft = Number(rt[f] || 0);
-                    const localEdited = lft > lastSync, remoteEdited = rft > lastSync;
-                    if (localEdited && remoteEdited) { addConflict(local, f, lv, rv); continue; }
-                    if (rft > lft) { local[f] = remote[f]; local.fieldTimes = Object.assign({}, local.fieldTimes, { [f]: rft }); tookRemote = true; }
+            if (!local) { remote.syncedAt = Date.now(); await DB.put('clients', remote); S.data.clients.push(remote); pulled++; continue; }
+            const lastSync = Number(local.syncedAt || 0);
+            const lt = local.fieldTimes || {}, rt = remote.fieldTimes || {};
+            let tookRemote = false, keepLocal = false;
+            for (const f of CFIELDS) {
+                const lv = String(local[f] == null ? '' : local[f]);
+                const rv = String(remote[f] == null ? '' : remote[f]);
+                const lft = Number(lt[f] || 0), rft = Number(rt[f] || 0);
+                if (lv === rv) { if (rft > lft) local.fieldTimes = Object.assign({}, local.fieldTimes, { [f]: rft }); continue; }
+                const localEdited = lft > lastSync, remoteEdited = rft > lastSync;
+                if (localEdited && remoteEdited) {
+                    /* تعارض حقيقي: الشيت بيفضل هو المرجع، والقيمة المحلية بتتحفظ في قائمة المراجعة */
+                    addConflict(local, f, lv, rv);
+                    conflictsFound++;
+                    local[f] = remote[f];
+                    local.fieldTimes = Object.assign({}, local.fieldTimes, { [f]: rft });
+                    continue;
                 }
-                if (tookRemote) { local.updatedAt = Number(remote.updatedAt) || Date.now(); }
-                if (tookRemote || Number(remote.updatedAt) > Number(local.updatedAt || 0)) {
-                    local.syncedAt = Date.now();
-                    await DB.put('clients', local);
-                    pulled++;
-                } else { local.syncedAt = Date.now(); await DB.put('clients', local); }
+                if (rft > lft) { local[f] = remote[f]; local.fieldTimes = Object.assign({}, local.fieldTimes, { [f]: rft }); tookRemote = true; }
+                else { keepLocal = true; }
             }
+            if (tookRemote) { local.updatedAt = Math.max(Number(local.updatedAt || 0), Number(remote.updatedAt || 0)); pulled++; }
+            if (!keepLocal) local.syncedAt = Date.now();
+            await DB.put('clients', local);
         }
         const srvT = Number(j2.serverTime || 0);
         if (srvT) { const sk = srvT - Date.now(); if (Math.abs(sk) > 60000) gwSet('crm.skew', String(sk)); }
-        let teamMerged = 0;
         if (Array.isArray(j2.team) && j2.team.length) {
             for (const t of j2.team) {
                 const nm = String(t.name || '').trim();
@@ -2355,17 +2341,34 @@ async function syncNow(opts) {
             }
             if (teamMerged) await DB.setMeta('team', S.team);
         }
+        /* 2) بعد الدمج: نرفع اللي لسه محلي */
+        const dirty = S.data.clients.filter((c) => !c.syncedAt || Number(c.updatedAt || 0) > Number(c.syncedAt || 0));
+        const tKey = teamKey();
+        const teamDirty = tKey !== String((await DB.getMeta('teamSyncedKey', '')) || '');
+        if (dirty.length || teamDirty) {
+            const rows = dirty.map(clientToRow);
+            const payload = { action: 'push', key: key, rows: rows };
+            if (teamDirty && S.team.length) payload.team = S.team.map((m) => ({ name: m.name || '', phone: m.phone || '', role: m.role || 'seller', updatedAt: String(m.updatedAt || Date.now()), deleted: m.deleted ? '1' : '' }));
+            const r = await fetch(gw, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload), cache: 'no-store' });
+            const j = await r.json();
+            if (!j || !j.ok) throw new Error((j && j.error) || 'push_failed');
+            const now = Date.now();
+            for (const c of dirty) { c.syncedAt = now; await DB.put('clients', c); }
+            pushed = dirty.length;
+            if (teamDirty) { await DB.setMeta('teamSyncedKey', tKey); teamPushed = payload.team ? payload.team.length : 0; }
+        }
         CSYNC.lastAt = Date.now();
         CSYNC.lastErr = '';
         CSYNC.pushed = pushed;
         CSYNC.pulled = pulled;
-        if ((pulled || teamMerged) && !opts?.quiet) { afterChange(); render(); }
-        return { ok: true, pushed: pushed, pulled: pulled, teamUp: teamPushed, teamDown: teamMerged };
+        if ((pulled || teamMerged || conflictsFound) && !opts?.quiet) { afterChange(); render(); }
+        return { ok: true, pushed: pushed, pulled: pulled, conflicts: conflictsFound, teamUp: teamPushed, teamDown: teamMerged };
     } catch (e) {
         CSYNC.lastErr = (e && e.message) || 'sync_failed';
         return { ok: false, error: CSYNC.lastErr };
     } finally { CSYNC.busy = false; }
 }
+
 async function syncNowBtn() {
     const r = await syncNow({});
     if (r.skipped === 'not_configured') { toast(I18N.isEn() ? 'Gateway not set up' : 'البوابة مش متظبطة'); return; }
