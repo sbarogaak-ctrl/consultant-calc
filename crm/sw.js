@@ -1,5 +1,5 @@
 /* المستشار CRM — service worker (scope: /crm/) */
-const CACHE = 'crm-v1-14';
+const CACHE = 'crm-v1-15';
 
 /* the shared calculation engine lives one level up, at the repo root,
    so the calculator and the CRM import the exact same file */
