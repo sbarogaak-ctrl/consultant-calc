@@ -1271,6 +1271,12 @@ async function impDo() {
     const a = impAnalyze();
     if (!a.ok.length) { toast(IMP_T('مفيش صفوف صالحة', 'No valid rows')); return; }
     IMP.busy = true;
+    if (a.ok.length >= 20) {
+        const gw = gwGet('crm.gateway'), key = gwGet('crm.gateway.key');
+        if (gw && key) {
+            try { await fetch(gw + '?action=backup.now&key=' + encodeURIComponent(key) + '&tag=pre-import', { cache: 'no-store' }); } catch (e) {}
+        }
+    }
     const t0 = Date.now();
     let done = 0;
     for (const r of a.ok) {
