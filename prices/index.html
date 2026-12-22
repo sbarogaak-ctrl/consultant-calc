@@ -66,6 +66,7 @@ td{font-size:11.5px}
 <div class="tabs">
   <div class="tab on" data-t="1">نطاق مشروع</div>
   <div class="tab" data-t="2">قارن وحدة</div>
+  <div class="tab" data-t="3">جاهز للاستلام</div>
 </div>
 
 <div id="tab1">
@@ -91,6 +92,20 @@ td{font-size:11.5px}
   </div>
 </div>
 
+<div id="tab3" class="hide">
+  <div class="cov" id="cov2" style="background:rgba(227,200,138,.10);border-color:rgba(227,200,138,.35);color:#f0e3c2"></div>
+  <div class="card">
+    <label for="p3">المشروع (جاهز للاستلام)</label>
+    <select id="p3"></select>
+    <div id="out3"></div>
+  </div>
+  <div class="card">
+    <div style="font-size:13.5px;color:var(--gold);font-weight:600">مشروعات الطبقة التانية (<span id="cnt3"></span>)</div>
+    <div style="overflow-x:auto"><table style="min-width:430px"><thead><tr><th style="width:34%">المشروع</th><th style="width:9%">وحدات</th><th style="width:11%">بسعر</th><th style="width:26%">النطاق /م²</th><th class="c-date" style="width:20%">المنطقة</th></tr></thead><tbody id="tbl3"></tbody></table></div>
+    <div class="note">مصدر خارجي (شيت إسلام حسني). سعر المتر موجود في 997 صف من 1093 — الـ96 الباقيين مش داخلين في أي رقم.</div>
+  </div>
+</div>
+
 <div class="card">
   <div style="font-size:13.5px;color:var(--gold);font-weight:600">كل النطاقات (<span id="cnt"></span>)</div>
   <div style="overflow-x:auto"><table style="min-width:430px"><thead><tr><th style="width:30%">المشروع</th><th style="width:16%">النوع</th><th style="width:9%">وحدات</th><th style="width:21%">النطاق /م²</th><th class="c-date" style="width:12%">التاريخ</th><th class="c-smp" style="width:12%">العينة</th></tr></thead><tbody id="tbl"></tbody></table></div>
@@ -105,7 +120,7 @@ var cov = D.coverage;
 document.getElementById('cov').innerHTML =
   'التغطية: <b>'+cov.projects_ok+' مجموعة</b> فيها عينات كافية، من أصل <b>'+cov.projects_total+'</b>. '+
   'و'+cov.projects_small+' مجموعة عينة صغيرة، و'+cov.projects_single+' مجموعة بسعر واحد. '+
-  'إجمالي <b>'+cov.units_priced+' وحدة مسعّرة</b> بعد دمج '+cov.dup_rows_removed+' صف مكرر، منها '+cov.units_type_unknown+' النوع مش معلن في المصدر. '+
+  'إجمالي <b>'+cov.units_priced+' وحدة مسعّرة</b> بعد دمج '+cov.dup_rows_removed+' صف مكرر. النوع معلن في '+ (cov.units_priced-cov.units_type_unknown) +' وحدة' + (cov.units_type_from_sheet ? ' (منها '+cov.units_type_from_sheet+' من اسم الشيت في المصدر)' : '') + '، و'+cov.units_type_unknown+' لسه مش معلن. '+
   'و'+cov.units_conflict+' وحدة ليها أكتر من سعر في المصدر (كل أسعارها داخلة النطاق، ومحسوبة مرة واحدة).';
 document.getElementById('cnt').textContent = D.projects.length;
 
@@ -193,6 +208,58 @@ document.getElementById('go2').addEventListener('click', function(){
   out.innerHTML = html;
 });
 
+// ===== layer 2: ready-to-move developers =====
+(function(){
+  var L = D.layer2; if (!L) return;
+  var c = L.coverage;
+  document.getElementById('cov2').innerHTML =
+    '<b>طبقة تانية منفصلة — مش من ملفات محمود.</b> ' + c.projects + ' مشروع · ' + c.devs + ' مطور · ' + c.regions + ' مناطق · ' + c.rows + ' صف، سعر المتر معلن في ' + c.rows_ppm + '. ' +
+    'فيهم <b>' + c.projects_ok + ' مشروع</b> عنده ٥ عينات أو أكتر. ' +
+    'الحالة: <b>' + L.date_status + '</b>. ' + L.note;
+
+  var s3 = document.getElementById('p3'), out = document.getElementById('out3');
+  L.projects.forEach(function(p,i){
+    var o = document.createElement('option'); o.value = i;
+    o.textContent = p.proj + (p.dev.length ? ' — ' + p.dev[0] : '') + (p.his ? ' ★' : '');
+    s3.appendChild(o);
+  });
+  function render3(){
+    var p = L.projects[+s3.value];
+    var h = '<div style="margin-top:12px">';
+    h += p.nppm >= 5 ? '<span class="badge b-ok">عينة كافية</span>' : (p.nppm >= 2 ? '<span class="badge b-small">عينة صغيرة</span>' : '<span class="badge b-single">أقل من عينتين</span>');
+    if (p.his) h += '<span class="badge b-ok">★ محمود بيشتغل فيه</span>';
+    h += '</div>';
+    h += '<div class="big" style="margin-top:8px">' + (p.min ? fmt(p.min) + ' — ' + fmt(p.max) + ' ج/م²' : 'مفيش سعر متر في المصدر') + '</div>';
+    if (p.min) h += '<div class="note">وسيط ' + fmt(p.med) + ' ج/م² · من ' + p.nppm + ' صف فيها سعر متر (من ' + p.n + ' صف للمشروع)</div>';
+    h += '<div class="grid">';
+    h += '<div class="cell"><div class="k">المطور</div><div class="v" style="font-size:13px">' + (p.dev.join(' / ') || '—') + '</div></div>';
+    h += '<div class="cell"><div class="k">المنطقة</div><div class="v" style="font-size:13px">' + p.region.join(' / ') + (p.dest.length ? ' — ' + p.dest.join(' / ') : '') + '</div></div>';
+    h += '<div class="cell"><div class="k">مساحات (م²)</div><div class="v" style="font-size:13px">' + (p.bua ? 'من ' + p.bua[0] + ' لـ ' + p.bua[1] : '—') + '</div></div>';
+    h += '<div class="cell"><div class="k">غرف</div><div class="v" style="font-size:13px">' + (p.beds ? 'من ' + p.beds[0] + ' لـ ' + p.beds[1] : '—') + '</div></div>';
+    h += '</div>';
+    h += '<div class="note">أنواع الوحدات: ' + p.types.map(function(t){ return t[0] + ' (' + t[1] + ')'; }).join(' · ') + '</div>';
+    if (p.fins.length) h += '<div class="note">التشطيب: ' + p.fins.map(function(t){ return t[0] + ' (' + t[1] + ')'; }).join(' · ') + '</div>';
+    if (p.deliv.length) h += '<div class="note">الاستلام: ' + p.deliv.map(function(t){ return t[0] + ' (' + t[1] + ')'; }).join(' · ') + '</div>';
+    h += '<div class="warn">الملف مفيهوش تاريخ. الأرقام دي معروضة في الشيت اللي وصلنا، ومش مؤكد إنها أسعار الشهر ده.</div>';
+    out.innerHTML = h;
+  }
+  s3.addEventListener('change', render3);
+  var Q3 = new URLSearchParams(location.search);
+  if (Q3.get('p3')) { s3.value = Q3.get('p3'); }
+  render3();
+
+  var tb3 = document.getElementById('tbl3');
+  L.projects.forEach(function(p){
+    var tr = document.createElement('tr');
+    tr.innerHTML = '<td>' + p.proj + (p.his ? ' ★' : '') + '<div style="font-size:10px;color:#8fa0b4">' + (p.dev[0] || '') + '</div></td>' +
+      '<td class="n">' + p.n + '</td><td class="n">' + p.nppm + '</td>' +
+      '<td class="n">' + (p.min ? fmt(p.min) + '–' + fmt(p.max) : '—') + '</td>' +
+      '<td class="c-date" style="font-size:10.5px">' + p.region.join(' / ') + '</td>';
+    tb3.appendChild(tr);
+  });
+  document.getElementById('cnt3').textContent = L.projects.length;
+})();
+
 var tb = document.getElementById('tbl');
 D.projects.forEach(function(p){
   var tr = document.createElement('tr');
@@ -209,11 +276,14 @@ document.querySelectorAll('.tab').forEach(function(t){
     var n = t.getAttribute('data-t');
     document.getElementById('tab1').classList.toggle('hide', n !== '1');
     document.getElementById('tab2').classList.toggle('hide', n !== '2');
+    document.getElementById('tab3').classList.toggle('hide', n !== '3');
   });
 });
 var Q = new URLSearchParams(location.search);
+if (Q.get('tab')) {
+  var tb = document.querySelector('[data-t="' + Q.get('tab') + '"]'); if (tb) tb.click();
+}
 if (Q.get('tab') === '2') {
-  document.querySelector('[data-t="2"]').click();
   if (Q.get('p')) { s2.value = Q.get('p'); }
   if (Q.get('sz')) { document.getElementById('sz').value = Q.get('sz'); }
   if (Q.get('fl')) { document.getElementById('fl').value = Q.get('fl'); }
