@@ -5,7 +5,7 @@
 import * as DB from './db.js';
 import { planCalc, num, isoDate } from '../calc-engine.js';
 import * as SYNC from './sync.js';
-import * as I18N from './i18n.js?v=897738';
+import * as I18N from './i18n.js?v=897838';
 import {
     AREAS, TYPES, STAGES, UNIT_STATUS, PURPOSES, PAY_METHODS, TOUCH_TYPES,
     typeLabel, stageLabel, parseQuery, chipsFor, filterUnits, norm,
@@ -933,7 +933,7 @@ function reportsHTML() {
     </div>
     <div class="stats">
       <div class="stat"><span class="k">عملاء</span><span class="v">${all.length}</span></div>
-      <div class="stat gold"><span class="k">أنشطة ${range} يوم</span><span class="v">${inRange}</span></div>
+      <div class="stat gold"><span class="k">أنشطة</span><span class="v">${inRange}</span></div>
       <div class="stat"><span class="k">عندهم متابعة</span><span class="v">${withFollow}</span></div>
       <div class="stat"><span class="k">محجوز ومباع</span><span class="v">${reservedCount()}</span></div>
     </div>
