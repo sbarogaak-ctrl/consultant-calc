@@ -3407,7 +3407,10 @@ function identityHTML() {
       <div class="divider"></div>
       <div class="field"><label class="field-label">${I18N.isEn() ? 'Your name' : 'اسمك'}</label><span class="input-wrap"><input class="num txt-ar" id="id_name" type="text" autocomplete="off"></span></div>
       <div class="field"><label class="field-label">${I18N.isEn() ? 'Mobile' : 'الموبايل'}</label><span class="input-wrap"><input class="num" id="id_phone" type="tel" inputmode="tel" autocomplete="off"></span></div>
-      <button class="btn primary block" data-act="claimLead">${I18N.isEn() ? 'This is me - team lead' : 'ده أنا — تيم ليدر'}</button>`;
+      <div class="field"><label class="field-label">${I18N.isEn() ? 'Role' : 'الدور'}</label>
+        <span class="input-wrap"><select class="sel" id="id_role"><option value="seller">${roleLabel('seller')}</option><option value="lead">${roleLabel('lead')}</option></select></span></div>
+      <button class="btn primary block" data-act="claimLead">${I18N.isEn() ? 'Register this device' : 'سجّل الجهاز ده'}</button>
+      <p class="hint-line">${I18N.isEn() ? 'Default is seller (limited). Team lead only if this is the owner device.' : 'الافتراضي سيلز (صلاحية محدودة). تيم ليدر بس لو ده جهاز صاحب الشغل.'}</p>`;
     return `
       <div class="wrap" style="padding:24px 16px 40px">
         <div class="brand" style="margin-bottom:6px"><b>The Consultant CRM</b></div>
@@ -3459,11 +3462,8 @@ async function claimLead() {
     const nm = (($('#id_name') || {}).value || '').trim();
     const ph = (($('#id_phone') || {}).value || '').trim();
     if (!nm) { toast(I18N.isEn() ? 'Name is required' : 'الاسم مطلوب'); return; }
-    if (!liveTeam().length) {
-        S.team.push({ name: nm, phone: ph, role: 'lead', updatedAt: Date.now() });
-    } else {
-        S.team.push({ name: nm, phone: ph, role: 'seller', updatedAt: Date.now() });
-    }
+    const role = (($('#id_role') || {}).value) === 'lead' ? 'lead' : 'seller';
+    S.team.push({ name: nm, phone: ph, role: role, updatedAt: Date.now() });
     S.me = nm;
     await DB.setMeta('team', S.team);
     await DB.setMeta('me', S.me);
