@@ -882,6 +882,13 @@ function todayHTML() {
     ${block('مستني رد', waiting)}
     ${block('لسه ما اتواصلش', fresh)}
     ${(!late.length && !dueToday.length && !waiting.length && !fresh.length) ? '<section class="card"><p class="hint-line">مفيش عملاء لسه — ابدأ بزرار «عميل جديد».</p></section>' : ''}
+    <section class="card">
+      <div class="card-head"><h2 class="card-title">أدوات</h2></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn ghost" data-nav="units">الوحدات</button>
+        <button class="btn ghost" data-nav="match">المطابقة</button>
+      </div>
+    </section>
     <div class="actions">
       <button class="btn primary" data-act="newClient">＋ عميل جديد</button>
       <button class="btn ghost" data-act="allActivity">سجل النشاط</button>
@@ -1426,8 +1433,7 @@ function clientsHTML() {
         : (S.data.clients.length
             ? `<div class="empty">مفيش عملاء بالفلتر ده.<br>جرّب «الكل» أو غيّر البحث.</div>`
             : `<div class="empty">مفيش عملاء لسه.<br>ابدأ بزرار «عميل جديد» تحت.</div>`)}
-    ${hubCards()}
-    ${canEdit() ? `<div class="actions" style="margin:10px 16px 0"><button class="btn ghost block" data-act="impOpen">استيراد من ملف (CSV / Excel)</button></div>` : ''}
+    ${myRole() === 'lead' && unassignedList().length ? `<div class="actions" style="margin:10px 16px 0"><button class="btn ghost block" data-act="assignSheet">توزيع الليدز من غير مسؤول (${unassignedList().length})</button></div>` : ''}
     ${canEdit() ? `<button class="fab" data-act="newClient"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 5v14M5 12h14"/></svg>${I18N.isEn() ? 'New client' : 'عميل جديد'}</button>` : ''}`;
 }
 
@@ -2265,7 +2271,8 @@ function updateCalcOut() {
         ['إجمالي الأقساط', money(R.totalInstalments) + ' ج.م'],
         ...(R.interestTotal > 0 ? [['الفايدة والزيادة', money(R.interestTotal) + ' ج.م']] : []),
         ['إجمالي المدفوع', money(R.totalPaid) + ' ج.م'],
-        ['المدفوع قبل التسليم', `${money(R.paidBeforeDelivery)} ج.م`],
+        ['تاريخ التسليم', R.deliveryDate ? fmtDate(isoOf(R.deliveryDate)) : '—'],
+        ['المدفوع قبل التسليم', R.deliveryDate ? `${money(R.paidBeforeDelivery)} ج.م` : '—'],
         ...(R.fees > 0 ? [
             [`الصيانة ${R.maintenancePct}%`, money0(R.maintenance) + ' ج.م'],
             ...(R.club > 0 ? [['النادي', money0(R.club) + ' ج.م']] : []),
@@ -2554,6 +2561,7 @@ function settingsHTML() {
       <button class="btn ghost" data-act="snapshotNow">نسخة احتياطية الآن</button>
       <button class="btn ghost" data-act="openRestore">استرجاع نسخة</button>
       <button class="btn ghost wide" data-act="pickImport">استيراد JSON</button>
+      <button class="btn ghost wide" data-act="impOpen">استيراد عملاء من ملف (CSV / Excel)</button>
     </div>
     <input type="file" id="importFile" accept="application/json,.json" hidden />
     <div class="divider"></div>
