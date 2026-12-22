@@ -871,13 +871,14 @@ const NOTIF_BOOT = Date.now();
 function notifState() {
     if (typeof Notification === 'undefined' || !('serviceWorker' in navigator) || !('PushManager' in window)) return 'unsupported';
     if (Notification.permission === 'denied') return 'denied';
+    /* Brave بيعمل اشتراك بمعرّف لكن مش بيوصّل push — فبنعتبره مقفول دايمًا */
+    if (isBraveBrowser()) return 'brave';
     if (!osApi()) {
-        /* الـSDK ممكن يتأخر أو يتحجب (Brave Shields) — منسيبش الكارت معلّق على «بنجهّز» */
+        /* الـSDK ممكن يتأخر أو يتحجب — منسيبش الكارت معلّق على «بنجهّز» */
         if (Date.now() - NOTIF_BOOT < 8000) return 'loading';
-        return isBraveBrowser() ? 'brave' : (Notification.permission === 'granted' ? 'grantedNoSub' : 'off');
+        return Notification.permission === 'granted' ? 'grantedNoSub' : 'off';
     }
     if (osOptedIn()) return 'on';
-    if (isBraveBrowser()) return 'brave';
     if (Notification.permission === 'granted') return 'grantedNoSub';
     return 'off';
 }
@@ -888,11 +889,45 @@ function notifLine() {
         case 'on': return 'الإشعارات شغالة على الجهاز ده.';
         case 'unsupported': return 'المتصفح ده مش بيدعم إشعارات النظام — افتح الـCRM من Chrome على الأندرويد.';
         case 'denied': return 'الإشعارات مرفوضة من المتصفح — فعّلها من إعدادات الموقع: القفل جنب اللينك ← الإشعارات ← السماح.';
-        case 'brave': return 'Brave بيقفل الإشعارات افتراضيًا — افتح الـCRM من Chrome، أو شغّل «استخدام خدمات جوجل للدفع» من إعدادات Brave.';
+        case 'brave': return 'Brave بيعمل اشتراك لكن مش بيوصّل الإشعارات فعليًا — افتح الـCRM من Chrome، أو شغّل «استخدام خدمات جوجل للدفع» من إعدادات Brave.';
         case 'grantedNoSub': return 'المتصفح مسموح بس مفيش اشتراك فعّال — دوس «فعّل الإشعارات» تاني، ولو فضلت كده افتح من Chrome.';
         case 'loading': return 'بنجهّز الإشعارات… استنى ثانية، ولو مظهرتش اعمل تحديث للصفحة.';
         default: return 'الإشعارات لسه ما اتفعلتش — دوس «فعّل الإشعارات» عشان توصلك المتابعات.';
     }
+}
+
+/* قيم خام للتشخيص — بتظهر في الإعدادات تحت «الإشعارات» */
+function notifDiag() {
+    let osOn = false, opted = null, subId = '';
+    try {
+        const os = osApi();
+        osOn = !!os;
+        if (os) {
+            opted = os.User.PushSubscription.optedIn === true;
+            subId = String(os.User.PushSubscription.id || '');
+        }
+    } catch (e) {}
+    return {
+        brave: isBraveBrowser(),
+        os: osOn,
+        opted: opted,
+        sub: subId,
+        perm: (typeof Notification !== 'undefined' ? Notification.permission : 'n/a'),
+        state: notifState()
+    };
+}
+
+function notifDiagHTML() {
+    const d = notifDiag();
+    const yn = (v) => (v ? 'نعم' : 'لا');
+    return `<div class="rows" style="margin-top:8px">
+      <div class="row"><span class="lab">تشخيص الإشعارات</span><span class="val">${esc(d.state)}</span></div>
+      <div class="row"><span class="lab">Brave</span><span class="val">${yn(d.brave)}</span></div>
+      <div class="row"><span class="lab">OneSignal محمّل</span><span class="val">${yn(d.os)}</span></div>
+      <div class="row"><span class="lab">optedIn</span><span class="val">${d.opted === null ? '—' : yn(d.opted)}</span></div>
+      <div class="row"><span class="lab">معرّف الاشتراك</span><span class="val">${d.sub ? 'موجود' : 'مفيش'}</span></div>
+      <div class="row"><span class="lab">إذن المتصفح</span><span class="val">${esc(d.perm)}</span></div>
+    </div>`;
 }
 
 function notifCard() {
@@ -2727,6 +2762,7 @@ function settingsHTML() {
       <div class="row"><span class="lab">الإشعارات</span><span class="val">${notifGranted() ? 'مفعّلة ✓' : (notifState() === 'denied' ? 'مرفوضة' : (notifState() === 'brave' ? 'مقفولة على Brave' : 'مقفولة'))}</span></div>
       <p class="hint-line">${notifLine()}</p>
       ${notifButton()}
+      ${notifDiagHTML()}
     </div>
     <div class="divider"></div>
     ${gwBlockHTML()}
