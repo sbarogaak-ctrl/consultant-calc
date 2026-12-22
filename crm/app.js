@@ -2149,8 +2149,9 @@ function fillCalcFromUnit(unitId) {
 /* ---------- settings, export, import, backup ---------- */
 /* ---------- المزامنة: الشيت مخزن، الجهاز كاش ---------- */
 const CSYNC = { busy: false, lastAt: 0, lastErr: '', pushed: 0, pulled: 0 };
+function srvNow() { const s = Number(gwGet('crm.skew') || 0); return Date.now() + (isFinite(s) ? s : 0); }
 function teamKey() {
-    return JSON.stringify((S.team || []).map((m) => [String(m.name || ''), String(m.phone || ''), String(m.role || '')]));
+    return JSON.stringify((S.team || []).map((m) => [String(m.name || ''), String(m.phone || ''), String(m.role || ''), m.deleted ? '1' : '']));
 }
 function clientToRow(c) {
     return {
@@ -2185,7 +2186,7 @@ async function syncNow(opts) {
         if (dirty.length || teamDirty) {
             const rows = dirty.map(clientToRow);
             const payload = { action: 'push', key: key, rows: rows };
-            if (teamDirty && S.team.length) payload.team = S.team.map((m) => ({ name: m.name || '', phone: m.phone || '', role: m.role || 'seller', updatedAt: String(m.updatedAt || Date.now()) }));
+            if (teamDirty && S.team.length) payload.team = S.team.map((m) => ({ name: m.name || '', phone: m.phone || '', role: m.role || 'seller', updatedAt: String(m.updatedAt || Date.now()), deleted: m.deleted ? '1' : '' }));
             const r = await fetch(gw, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload), cache: 'no-store' });
             const j = await r.json();
             if (!j || !j.ok) throw new Error((j && j.error) || 'push_failed');
@@ -2209,15 +2210,18 @@ async function syncNow(opts) {
                 pulled++;
             }
         }
+        const srvT = Number(j2.serverTime || 0);
+        if (srvT) { const sk = srvT - Date.now(); if (Math.abs(sk) > 60000) gwSet('crm.skew', String(sk)); }
         let teamMerged = 0;
         if (Array.isArray(j2.team) && j2.team.length) {
             for (const t of j2.team) {
                 const nm = String(t.name || '').trim();
                 if (!nm) continue;
                 const ph = String(t.phone || ''), rl = String(t.role || 'seller');
+                const del = String(t.deleted || '') === '1';
                 const mine = S.team.find((m) => m.name === nm);
-                if (!mine) { S.team.push({ name: nm, phone: ph, role: rl }); teamMerged++; }
-                else if (mine.phone !== ph || mine.role !== rl) { mine.phone = ph; mine.role = rl; teamMerged++; }
+                if (!mine) { S.team.push({ name: nm, phone: ph, role: rl, deleted: del }); teamMerged++; }
+                else if (mine.phone !== ph || mine.role !== rl || !!mine.deleted !== del) { mine.phone = ph; mine.role = rl; mine.deleted = del; teamMerged++; }
             }
             if (teamMerged) await DB.setMeta('team', S.team);
         }
@@ -2894,6 +2898,7 @@ function onClick(e) {
         case 'testGw': testGw(); break;
         case 'syncNow2': syncNowBtn(); break;
         case 'teamAdd': teamAdd(); break;
+        case 'teamDel': teamDel(id); break;
         case 'setMe': setMe(id); break;
         case 'impOpen': impOpen(); break;
         case 'impDo': impDo(); break;
@@ -3298,7 +3303,7 @@ const ROLES = [
     { id: 'ops', ar: 'أوبرشنز', en: 'Operations' }
 ];
 const roleLabel = (id) => { const r = ROLES.find((x) => x.id === id); return r ? (I18N.isEn() ? r.en : r.ar) : String(id || ''); };
-const meRec = () => S.team.find((m) => m.name === S.me) || null;
+const meRec = () => S.team.find((m) => m.name === S.me && !m.deleted) || null;
 const myRole = () => { const m = meRec(); return m ? m.role : 'lead'; };
 const canEdit = () => myRole() !== 'ops';
 function canSee(c) {
@@ -3319,15 +3324,17 @@ function deadlineOf(c) {
     const last = acts.reduce((a, b) => (a.ts > b.ts ? a : b), acts[0]);
     return Number(last.ts) + FOLLOWUP_MS;
 }
-function isLate(c) { const d = deadlineOf(c); return d ? Date.now() > d : false; }
+function isLate(c) { const d = deadlineOf(c); return d ? srvNow() > d : false; }
 function lateList() { return activeClients().filter(isLate); }
 
 const READONLY_ACTS = ['newClient', 'saveClient', 'deleteClient', 'reallyDeleteClient', 'editClient', 'impOpen', 'impDo', 'impSheet', 'newUnit', 'saveUnit', 'deleteUnit', 'openLog', 'saveLog', 'waClient', 'callClient', 'msgClient'];
 
 function teamSheet() {
-    const rows = S.team.length
-        ? S.team.map((m) => `<div class="row"><span class="lab">${esc(m.name)} <small>${esc(m.phone || '')}</small></span><span class="val">${esc(roleLabel(m.role))}${m.name === S.me ? ' · ' + (I18N.isEn() ? 'this device' : 'الجهاز ده') : ''}</span></div>
-            <button class="btn ghost block" style="margin:0 0 6px" data-act="setMe" data-id="${esc(m.name)}">${I18N.isEn() ? 'Use this device as' : 'استخدم الجهاز ده باسم'} ${esc(m.name)}</button>`).join('')
+    const live = S.team.filter((m) => !m.deleted);
+    const rows = live.length
+        ? live.map((m) => `<div class="row"><span class="lab">${esc(m.name)} <small>${esc(m.phone || '')}</small></span><span class="val">${esc(roleLabel(m.role))}${m.name === S.me ? ' · ' + (I18N.isEn() ? 'this device' : 'الجهاز ده') : ''}</span></div>
+            <button class="btn ghost block" style="margin:0 0 6px" data-act="setMe" data-id="${esc(m.name)}">${I18N.isEn() ? 'Use this device as' : 'استخدم الجهاز ده باسم'} ${esc(m.name)}</button>
+            <button class="btn ghost block" style="margin:0 0 10px" data-act="teamDel" data-id="${esc(m.name)}">${I18N.isEn() ? 'Remove' : 'شيل من الفريق'}</button>`).join('')
         : `<p class="hint-line">${I18N.isEn() ? 'No team members yet.' : 'مفيش أعضاء فريق لسه.'}</p>`;
     openSheet(I18N.isEn() ? 'Team & roles' : 'الفريق والأدوار', `
       <div class="rows">${rows}</div>
@@ -3349,6 +3356,18 @@ async function teamAdd() {
     await DB.setMeta('team', S.team);
     if (!S.me) { S.me = name; await DB.setMeta('me', name); }
     toast(I18N.isEn() ? 'Member added' : 'العضو اتضاف');
+    syncNow({ quiet: true });
+    teamSheet();
+    render();
+}
+async function teamDel(name) {
+    const m = S.team.find((x) => x.name === name);
+    if (!m) return;
+    m.deleted = true;
+    m.updatedAt = Date.now();
+    await DB.setMeta('team', S.team);
+    if (S.me === name) { S.me = ''; await DB.setMeta('me', ''); }
+    toast(I18N.isEn() ? 'Member removed' : 'العضو اتشال');
     syncNow({ quiet: true });
     teamSheet();
     render();
