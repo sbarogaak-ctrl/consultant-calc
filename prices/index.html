@@ -303,9 +303,9 @@ D.projects.forEach(function(p){
   tb.appendChild(tr);
 });
 
-document.querySelectorAll('.tab').forEach(function(t){
+document.querySelectorAll('.tab[data-t]').forEach(function(t){
   t.addEventListener('click', function(){
-    document.querySelectorAll('.tab').forEach(function(x){ x.classList.remove('on'); });
+    document.querySelectorAll('.tab[data-t]').forEach(function(x){ x.classList.remove('on'); });
     t.classList.add('on');
     var n = t.getAttribute('data-t');
     document.getElementById('tab1').classList.toggle('hide', n !== '1');
