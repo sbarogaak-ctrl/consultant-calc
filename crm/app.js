@@ -913,6 +913,8 @@ function notifDiag() {
         opted: opted,
         sub: subId,
         perm: (typeof Notification !== 'undefined' ? Notification.permission : 'n/a'),
+        sw: (typeof navigator !== 'undefined' && 'serviceWorker' in navigator),
+        push: (typeof window !== 'undefined' && 'PushManager' in window),
         state: notifState()
     };
 }
@@ -927,6 +929,8 @@ function notifDiagHTML() {
       <div class="row"><span class="lab">optedIn</span><span class="val">${d.opted === null ? '—' : yn(d.opted)}</span></div>
       <div class="row"><span class="lab">معرّف الاشتراك</span><span class="val">${d.sub ? 'موجود' : 'مفيش'}</span></div>
       <div class="row"><span class="lab">إذن المتصفح</span><span class="val">${esc(d.perm)}</span></div>
+      <div class="row"><span class="lab">Service Worker</span><span class="val">${yn(d.sw)}</span></div>
+      <div class="row"><span class="lab">PushManager</span><span class="val">${yn(d.push)}</span></div>
     </div>`;
 }
 
