@@ -5,7 +5,7 @@
 import * as DB from './db.js';
 import { planCalc, num, isoDate } from '../calc-engine.js';
 import * as SYNC from './sync.js';
-import * as I18N from './i18n.js?v=r950123';
+import * as I18N from './i18n.js?v=r950347';
 import {
     AREAS, TYPES, STAGES, UNIT_STATUS, PURPOSES, PAY_METHODS, TOUCH_TYPES,
     typeLabel, stageLabel, parseQuery, chipsFor, filterUnits, norm,
@@ -1086,7 +1086,8 @@ function impNormPhone(v) {
     if (!d) return '';
     if (d.indexOf('0020') === 0) d = d.slice(4);
     if (d.indexOf('20') === 0 && d.length > 10) d = '0' + d.slice(2);
-    if (d.length === 9 && d[0] === '1') d = '0' + d;
+    /* موبايل مصري بعد شيل 0020 بيرجع 1xxxxxxxxx — لازم يتقدم بصفر */
+    if (d[0] === '1' && d.length >= 9 && d.length <= 10) d = '0' + d;
     return d;
 }
 
@@ -2190,6 +2191,7 @@ async function syncNow(opts) {
         for (const row of (j2.rows || [])) {
             const remote = rowToClient(row);
             if (!remote.id) continue;
+            remote.syncedAt = Date.now();
             const local = S.data.clients.find((c) => c.id === remote.id);
             if (!local) { await DB.put('clients', remote); S.data.clients.push(remote); pulled++; }
             else if (Number(remote.updatedAt) > Number(local.updatedAt || 0)) {
