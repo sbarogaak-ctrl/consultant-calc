@@ -34,6 +34,13 @@
                 serviceWorkerPath: "sw.js",
                 serviceWorkerParam: { scope: "/consultant-calc/crm/" }
             });
+            /* أول فتحة على الجهاز: نطلب الإذن مرة واحدة تلقائيًا، وبعدها الزرار الدايم في التطبيق */
+            try {
+                if (typeof Notification !== 'undefined' && Notification.permission === 'default' && localStorage.getItem('crm.osPrompt') !== '1') {
+                    localStorage.setItem('crm.osPrompt', '1');
+                    if (OneSignal.Slidedown && OneSignal.Slidedown.promptPush) OneSignal.Slidedown.promptPush();
+                }
+            } catch (e) {}
         });
     </script>
     <link rel="stylesheet" href="./crm.css?v=r941150" />
@@ -43,6 +50,6 @@
     <div id="sheet-host"></div>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <script src="./config.js"></script>
-    <script type="module" src="./app.js?v=r192145"></script>
+    <script type="module" src="./app.js?v=r192146"></script>
 </body>
 </html>
