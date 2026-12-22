@@ -934,6 +934,18 @@ function reportsHTML() {
     const since = addDays(todayISO(), -range);
     const inRange = acts.filter((a) => isoOf(a.ts) >= since).length;
     const withFollow = all.filter((c) => c.nextFollowUp).length;
+    const uStat = S.ui.repUnitStatus || 'all';
+    const uSort = S.ui.repUnitSort || 'price-asc';
+    const m2Of = (u) => (Number(u.space) > 0 && Number(u.price) > 0 ? Math.round(Number(u.price) / Number(u.space)) : 0);
+    const unitsShown = (S.data.units || [])
+        .filter((u) => uStat === 'all' || u.status === uStat)
+        .slice()
+        .sort((a, b) => {
+            if (uSort === 'price-desc') return Number(b.price || 0) - Number(a.price || 0);
+            if (uSort === 'm2') return (m2Of(a) || 1e12) - (m2Of(b) || 1e12);
+            if (uSort === 'delivery') return Number(a.deliveryYear || 9999) - Number(b.deliveryYear || 9999);
+            return Number(a.price || 0) - Number(b.price || 0);
+        });
     return `
     <div class="screen-head">
       <h1 class="screen-title">تقارير</h1>
@@ -951,6 +963,27 @@ function reportsHTML() {
     <section class="card">
       <div class="card-head"><h2 class="card-title">التيم — العملاء حسب المرحلة</h2><span class="card-hint">${all.length} عميل</span></div>
       ${STAGES.map((s) => `<div class="row"><span class="lab">${esc(s.label)}</span><span class="val">${all.filter((c) => (c.stage || 'new') === s.id).length}</span></div>`).join('')}
+    </section>
+    <section class="card">
+      <div class="card-head"><h2 class="card-title">مخزون الوحدات</h2><span class="card-hint">${unitsShown.length} من ${(S.data.units || []).length}</span></div>
+      <div class="filters">
+        <button class="f" data-repustatus="all" aria-pressed="${uStat === 'all'}">الكل</button>
+        ${UNIT_STATUS.map((s) => `<button class="f" data-repustatus="${s}" aria-pressed="${uStat === s}">${s}</button>`).join('')}
+      </div>
+      <div class="filters">
+        ${[['price-asc', 'الأرخص'], ['price-desc', 'الأغلى'], ['m2', 'سعر المتر'], ['delivery', 'التسليم']].map(([k, t]) => `<button class="f" data-repusort="${k}" aria-pressed="${uSort === k}">${t}</button>`).join('')}
+      </div>
+      ${unitsShown.length ? `<div class="list">${unitsShown.map((u) => {
+        const m2 = m2Of(u);
+        return `<button class="li" data-act="openUnit" data-id="${u.id}">
+          <span class="li-main">
+            <span class="li-top"><span class="li-name">${esc(u.project)}</span>${statusChip(u.status)}</span>
+            <span class="li-sub">${esc(u.area)} · ${esc(typeLabel(u.type))} · ${esc(u.space || '—')} م² · تسليم ${esc(u.deliveryYear || '—')}</span>
+            <span class="li-sub">${priceLine(u)}${m2 ? ` · المتر ${money(m2)} ج.م` : ''}</span>
+          </span>
+          <span class="li-end"><span class="li-num">${m2 ? money(m2) : '—'}</span><br><span class="li-sub">للمتر</span></span>
+        </button>`;
+      }).join('')}</div>` : '<div class="empty">مفيش وحدات مسجلة.</div>'}
     </section>
     <section class="card">
       <div class="card-head"><h2 class="card-title">الحاسبة</h2></div>
@@ -3138,6 +3171,12 @@ function onClick(e) {
 
     const reprange = e.target.closest('[data-reprange]');
     if (reprange) { S.ui.repRange = Number(reprange.dataset.reprange); render(); return; }
+
+    const repust = e.target.closest('[data-repustatus]');
+    if (repust) { S.ui.repUnitStatus = repust.dataset.repustatus; render(); return; }
+
+    const repusort = e.target.closest('[data-repusort]');
+    if (repusort) { S.ui.repUnitSort = repusort.dataset.repusort; render(); return; }
 
     const mm = e.target.closest('[data-match]');
     if (mm) { S.ui.matchMode = mm.dataset.match; render(); return; }
