@@ -892,6 +892,7 @@ function hubCards() {
     <section class="card">
       <div class="card-head"><h2 class="card-title">أدوات</h2></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
+        ${myRole() === 'lead' && unassignedList().length ? `<button class="btn ghost" data-act="assignSheet">توزيع (${unassignedList().length})</button>` : ''}
         <button class="btn ghost" data-nav="units">الوحدات</button>
         <button class="btn ghost" data-nav="match">المطابقة</button>
       </div>
