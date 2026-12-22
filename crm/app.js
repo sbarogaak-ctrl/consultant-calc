@@ -5,7 +5,7 @@
 import * as DB from './db.js';
 import { planCalc, num, isoDate } from '../calc-engine.js';
 import * as SYNC from './sync.js';
-import * as I18N from './i18n.js?v=r941267';
+import * as I18N from './i18n.js?v=r941391';
 import {
     AREAS, TYPES, STAGES, UNIT_STATUS, PURPOSES, PAY_METHODS, TOUCH_TYPES,
     typeLabel, stageLabel, parseQuery, chipsFor, filterUnits, norm,
@@ -2146,9 +2146,50 @@ function fillCalcFromUnit(unitId) {
 }
 
 /* ---------- settings, export, import, backup ---------- */
+function gwGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+function gwSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+function gwBlockHTML() {
+    const url = gwGet('crm.gateway');
+    const key = gwGet('crm.gateway.key');
+    const on = !!(url && key);
+    return `
+    <div class="rows">
+      <div class="row"><span class="lab">${I18N.isEn() ? 'Google Sheet gateway' : 'بوابة Google Sheet'}</span><span class="val">${on ? (I18N.isEn() ? 'connected' : 'مربوطة') : (I18N.isEn() ? 'not set' : 'مش متظبطة')}</span></div>
+    </div>
+    <div class="field"><label class="field-label">${I18N.isEn() ? 'Gateway URL' : 'لينك البوابة'}</label><input id="gw_url" type="url" value="${esc(url)}" placeholder="https://script.google.com/macros/s/.../exec" /></div>
+    <div class="field"><label class="field-label">${I18N.isEn() ? 'Key' : 'المفتاح'}</label><input id="gw_key" value="${esc(key)}" placeholder="••••" /></div>
+    <div style="display:flex;gap:8px">
+      <button class="btn ghost" data-act="saveGw">${I18N.isEn() ? 'Save' : 'احفظ'}</button>
+      <button class="btn ghost" data-act="testGw">${I18N.isEn() ? 'Test' : 'اختبر'}</button>
+    </div>
+    <p class="hint-line">${I18N.isEn() ? 'Kept on this device only - never in the app code.' : 'بتتخزن على الجهاز ده بس — مش في كود التطبيق.'}</p>`;
+}
+async function saveGw() {
+    const u = ($('#gw_url') || {}).value ? $('#gw_url').value.trim() : '';
+    const k = ($('#gw_key') || {}).value ? $('#gw_key').value.trim() : '';
+    gwSet('crm.gateway', u);
+    gwSet('crm.gateway.key', k);
+    toast(I18N.isEn() ? 'Saved on this device' : 'اتحفظ على الجهاز');
+    openSettings();
+}
+async function testGw() {
+    const u = gwGet('crm.gateway');
+    const k = gwGet('crm.gateway.key');
+    if (!u) { toast(I18N.isEn() ? 'Set the URL first' : 'حط اللينك الأول'); return; }
+    try {
+        const r = await fetch(u + '?action=ping&key=' + encodeURIComponent(k), { cache: 'no-store' });
+        const j = await r.json();
+        toast(j && j.ok ? (I18N.isEn() ? 'Gateway OK' : 'البوابة شغالة') : ((I18N.isEn() ? 'Refused: ' : 'مرفوض: ') + ((j && j.error) || '')));
+    } catch (e) {
+        toast((I18N.isEn() ? 'Failed: ' : 'فشل: ') + ((e && e.message) || ''));
+    }
+}
+
 function settingsHTML() {
     const b = S.meta.lastBackupAt ? fmtDateTime(S.meta.lastBackupAt) : 'لسه مفيش';
     return `
+    ${gwBlockHTML()}
+    <div class="divider"></div>
     <div class="rows">
       <div class="row"><span class="lab">${I18N.isEn() ? 'This device' : 'الجهاز ده'}</span><span class="val">${esc(S.me || (I18N.isEn() ? 'not set' : 'مش متحدد'))}</span></div>
       <div class="row"><span class="lab">${I18N.isEn() ? 'Role' : 'الدور'}</span><span class="val">${esc(roleLabel(myRole()))}</span></div>
@@ -2749,6 +2790,8 @@ function onClick(e) {
         case 'toggleLang': toggleLang(); break;
         case 'openSettings': openSettings(); break;
         case 'teamSheet': teamSheet(); break;
+        case 'saveGw': saveGw(); break;
+        case 'testGw': testGw(); break;
         case 'teamAdd': teamAdd(); break;
         case 'setMe': setMe(id); break;
         case 'impOpen': impOpen(); break;
