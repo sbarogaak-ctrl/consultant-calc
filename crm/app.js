@@ -2149,6 +2149,9 @@ function fillCalcFromUnit(unitId) {
 /* ---------- settings, export, import, backup ---------- */
 /* ---------- المزامنة: الشيت مخزن، الجهاز كاش ---------- */
 const CSYNC = { busy: false, lastAt: 0, lastErr: '', pushed: 0, pulled: 0 };
+function teamKey() {
+    return JSON.stringify((S.team || []).map((m) => [String(m.name || ''), String(m.phone || ''), String(m.role || '')]));
+}
 function clientToRow(c) {
     return {
         id: c.id || '', name: c.name || '', phone: c.phone || '', project: c.project || '',
@@ -2176,14 +2179,20 @@ async function syncNow(opts) {
     let pushed = 0, pulled = 0;
     try {
         const dirty = S.data.clients.filter((c) => !c.syncedAt || Number(c.updatedAt || 0) > Number(c.syncedAt || 0));
-        if (dirty.length) {
+        const tKey = teamKey();
+        const teamDirty = tKey !== String((await DB.getMeta('teamSyncedKey', '')) || '');
+        let teamPushed = 0;
+        if (dirty.length || teamDirty) {
             const rows = dirty.map(clientToRow);
-            const r = await fetch(gw + '?action=push&key=' + encodeURIComponent(key) + '&rows=' + encodeURIComponent(JSON.stringify(rows)), { cache: 'no-store' });
+            const payload = { action: 'push', key: key, rows: rows };
+            if (teamDirty && S.team.length) payload.team = S.team.map((m) => ({ name: m.name || '', phone: m.phone || '', role: m.role || 'seller', updatedAt: String(m.updatedAt || Date.now()) }));
+            const r = await fetch(gw, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload), cache: 'no-store' });
             const j = await r.json();
             if (!j || !j.ok) throw new Error((j && j.error) || 'push_failed');
             const now = Date.now();
             for (const c of dirty) { c.syncedAt = now; await DB.put('clients', c); }
             pushed = dirty.length;
+            if (teamDirty) { await DB.setMeta('teamSyncedKey', tKey); teamPushed = payload.team ? payload.team.length : 0; }
         }
         const r2 = await fetch(gw + '?action=pull&key=' + encodeURIComponent(key), { cache: 'no-store' });
         const j2 = await r2.json();
@@ -2200,12 +2209,24 @@ async function syncNow(opts) {
                 pulled++;
             }
         }
+        let teamMerged = 0;
+        if (Array.isArray(j2.team) && j2.team.length) {
+            for (const t of j2.team) {
+                const nm = String(t.name || '').trim();
+                if (!nm) continue;
+                const ph = String(t.phone || ''), rl = String(t.role || 'seller');
+                const mine = S.team.find((m) => m.name === nm);
+                if (!mine) { S.team.push({ name: nm, phone: ph, role: rl }); teamMerged++; }
+                else if (mine.phone !== ph || mine.role !== rl) { mine.phone = ph; mine.role = rl; teamMerged++; }
+            }
+            if (teamMerged) await DB.setMeta('team', S.team);
+        }
         CSYNC.lastAt = Date.now();
         CSYNC.lastErr = '';
         CSYNC.pushed = pushed;
         CSYNC.pulled = pulled;
-        if (pulled && !opts?.quiet) { afterChange(); render(); }
-        return { ok: true, pushed: pushed, pulled: pulled };
+        if ((pulled || teamMerged) && !opts?.quiet) { afterChange(); render(); }
+        return { ok: true, pushed: pushed, pulled: pulled, teamUp: teamPushed, teamDown: teamMerged };
     } catch (e) {
         CSYNC.lastErr = (e && e.message) || 'sync_failed';
         return { ok: false, error: CSYNC.lastErr };
@@ -3324,10 +3345,11 @@ async function teamAdd() {
     const role = ($('#tm_role') || {}).value || 'seller';
     if (!name) { toast(I18N.isEn() ? 'Name is required' : 'الاسم مطلوب'); return; }
     if (S.team.some((m) => m.name === name)) { toast(I18N.isEn() ? 'Name already exists' : 'الاسم موجود بالفعل'); return; }
-    S.team.push({ name: name, phone: phone, role: role });
+    S.team.push({ name: name, phone: phone, role: role, updatedAt: Date.now() });
     await DB.setMeta('team', S.team);
     if (!S.me) { S.me = name; await DB.setMeta('me', name); }
     toast(I18N.isEn() ? 'Member added' : 'العضو اتضاف');
+    syncNow({ quiet: true });
     teamSheet();
     render();
 }
