@@ -145,6 +145,8 @@ function planCalc(p) {
     instalment: 0, lastInstalment: 0, maxInstalment: 0,
     totalInstalments: 0, interestTotal: 0, totalPaid: 0, monthlyEquivalent: 0,
     paidBeforeDelivery: 0, pctBeforeDelivery: 0, remainingAfterDelivery: 0,
+    maintenancePct: maintPct, totalContract: price + fees,
+    paidUntilDelivery: 0, pctPaidUntilDelivery: 0, restAfterDelivery: price + fees,
     deliveryDate, firstDate, contractDate, lastDate: null,
     pricePerM2Gross: size ? price / size : null,
     pricePerM2Net: netSize ? price / netSize : null,
@@ -179,6 +181,10 @@ function planCalc(p) {
     paidBeforeDelivery: paidBefore,
     pctBeforeDelivery: totalPaid > 0 ? paidBefore / totalPaid : 0,
     remainingAfterDelivery: totalPaid - paidBefore,
+    /* إجمالي المدفوع لحد الاستلام = المقدم + الأقساط ودفعة التسليم المستحقة لحد تاريخ التسليم + الصيانة والرسوم */
+    paidUntilDelivery: dl ? paidBefore + fees : 0,
+    pctPaidUntilDelivery: dl && price + fees > 0 ? (paidBefore + fees) / (price + fees) : 0,
+    restAfterDelivery: price + fees - (dl ? paidBefore + fees : 0),
     lastDate: lastRow.date,
     rows: all
   });

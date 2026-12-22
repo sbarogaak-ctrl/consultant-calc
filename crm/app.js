@@ -2001,7 +2001,7 @@ function calcHTML() {
       <div class="hero-sub" id="calcSub">—</div>
       <div class="hero-grid">
         <div><dt>المقدم</dt><dd id="calcDown">—</dd></div>
-        <div><dt>إجمالي المدفوع</dt><dd id="calcTotal">—</dd></div>
+        <div><dt>إجمالي لحد الاستلام</dt><dd id="calcTotal">—</dd></div>
       </div>
     </section>
 
@@ -2084,13 +2084,20 @@ function readCalcForm() {
     return c;
 }
 
+/* سنة التسليم اللي في الشاشة هي المصدر — مش التاريخ الافتراضي */
+function calcDeliveryDate(c) {
+    const y = Number(num(c.deliveryYear)) || 0;
+    if (y >= 2024 && y <= 2040) return `${y}-01-01`;
+    return c.deliveryDate;
+}
+
 function updateCalcOut() {
     const c = readCalcForm();
     const p = {
         price: c.price, downMode: c.downMode, down: c.down, years: c.years, freq: c.freq,
         useInterest: c.useInterest, interestPct: c.interestPct, useEsc: c.useEsc, escalationPct: c.escalationPct,
         balloon: c.balloon, maintenancePct: c.maintenancePct, clubFee: c.clubFee, otherFees: c.otherFees,
-        contractDate: c.contractDate, firstDate: c.firstDate, deliveryDate: c.deliveryDate
+        contractDate: c.contractDate, firstDate: c.firstDate, deliveryDate: calcDeliveryDate(c)
     };
     const R = planCalc(p);
     const inst = $('#calcInst');
@@ -2106,18 +2113,27 @@ function updateCalcOut() {
     inst.textContent = money(R.instalment);
     $('#calcSub').textContent = `${c.freq === 'monthly' ? 'شهري' : 'ربع سنوي'} · ${R.n} قسط · آخر قسط ${money(R.lastInstalment)}`;
     $('#calcDown').textContent = money0(R.down);
-    $('#calcTotal').textContent = money(R.totalPaid);
+    $('#calcTotal').textContent = money(R.paidUntilDelivery);
     saveCalcDraft();
+    const freqAr = c.freq === 'monthly' ? 'شهري' : 'ربع سنوي';
     $('#calcRows').innerHTML = [
-        ['المقدم', money0(R.down) + ' ج.م'],
-        ['المبلغ المقسط', money(R.financed) + ' ج.م'],
-        ['عدد الأقساط', String(R.n)],
-        ['إجمالي الأقساط', money(R.totalInstalments) + ' ج.م'],
-        ...(R.interestTotal > 0 ? [['الفايدة والزيادة', money(R.interestTotal) + ' ج.م']] : []),
-        ['إجمالي المدفوع', money(R.totalPaid) + ' ج.م'],
-        ['المدفوع قبل التسليم', `${money(R.paidBeforeDelivery)} ج.م`],
-        ...(R.fees > 0 ? [['الرسوم الإضافية', money(R.fees) + ' ج.م'], ['السعر شامل الرسوم', money(R.effectivePrice) + ' ج.م']] : [])
-    ].map(([k, v]) => `<div class="row"><span class="lab">${k}</span><span class="val money">${v}</span></div>`).join('');
+        ['سعر الوحدة', money(R.price) + ' ج.م', 'قبل الرسوم'],
+        ['المقدم', money0(R.down) + ' ج.م', `${Math.round(R.downPct * 1000) / 10}% من سعر الوحدة`],
+        ['قيمة القسط', money(R.instalment) + ' ج.م', `${freqAr} · آخر قسط ${money(R.lastInstalment)} ج.م`],
+        ['عدد الأقساط', `${R.n} قسط`, `${R.years} سنة`],
+        ...(R.interestTotal > 0 ? [['المبلغ المقسط', money(R.financed) + ' ج.م', 'سعر الوحدة − المقدم − دفعة التسليم']] : []),
+        ...(R.interestTotal > 0 ? [['إجمالي الفوائد', money(R.interestTotal) + ' ج.م', R.balloon > 0 ? 'إجمالي الأقساط + دفعة التسليم − المبلغ المقسط' : 'إجمالي الأقساط − المبلغ المقسط']] : []),
+        ['إجمالي الأقساط', money(R.totalInstalments) + ' ج.م', R.interestTotal > 0 ? (R.balloon > 0 ? 'المبلغ المقسط + الفوائد − دفعة التسليم' : 'المبلغ المقسط + الفوائد') : `مجموع الـ${R.n} قسط · بدون فوائد`],
+        ['وديعة الصيانة', money(R.maintenance) + ' ج.م', `${Math.round(R.maintenancePct * 10) / 10}% من سعر الوحدة`],
+        ...(R.club > 0 ? [['رسوم النادي', money(R.club) + ' ج.م', '']] : []),
+        ...(R.other > 0 ? [['رسوم أخرى', money(R.other) + ' ج.م', '']] : []),
+        ['إجمالي الرسوم', money(R.fees) + ' ج.م', 'صيانة + نادي + أخرى'],
+        ['إجمالي التعاقد شامل الرسوم', money(R.totalContract) + ' ج.م', 'سعر الوحدة + الرسوم'],
+        ...(R.deliveryDate ? [
+            ['إجمالي المدفوع لحد الاستلام', money(R.paidUntilDelivery) + ' ج.م', `المقدم + الأقساط لحد ${fmtDate(isoDate(R.deliveryDate))} + الصيانة والرسوم`],
+            ['المتبقي بعد الاستلام', money(R.restAfterDelivery) + ' ج.م', 'إجمالي التعاقد − المدفوع لحد الاستلام']
+        ] : [])
+    ].map(([k, v, sub]) => `<div class="row"><span class="lab">${k}${sub ? `<small>${sub}</small>` : ''}</span><span class="val money">${v}</span></div>`).join('');
 }
 
 function fillCalcFromUnit(unitId) {

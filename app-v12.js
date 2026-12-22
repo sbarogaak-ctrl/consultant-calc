@@ -279,14 +279,20 @@ import { num, clamp, parseDate, addMonths, isoDate, perYearOf, freqLabel, target
     out.downPctHint = `${money(R.down)} ج.م · ${pct(R.downPct)}`;
 
     out.rows = [
-      row('المبلغ المقسط', money(R.financed) + u(''), 'السعر − المقدم − دفعة التسليم', 'strong'),
-      R.interestTotal > 0 ? row('إجمالي الفوائد', money(R.interestTotal) + u(''), 'الأقساط + التسليم − المقسط') : '',
-      row('إجمالي الأقساط', money(R.totalInstalments) + u('')),
-      row('إجمالي المدفوع', money(R.totalPaid) + u(''), 'المقدم + الأقساط + التسليم', 'strong'),
-      row('الرسوم الإضافية', money(R.fees) + u(''), 'صيانة + نادي + أخرى'),
-      row('السعر الفعلي شامل الرسوم', money(R.effectivePrice) + u('')),
-      R.paidBeforeDelivery ? row('المدفوع قبل التسليم', `${money(R.paidBeforeDelivery)}${u('')}`, pct(R.pctBeforeDelivery) + ' من الإجمالي') : '',
-      R.paidBeforeDelivery ? row('المتبقي بعد التسليم', money(R.remainingAfterDelivery) + u('')) : '',
+      row('سعر الوحدة', money(R.price) + u(''), 'قبل الرسوم'),
+      row('المقدم', `${money(R.down)}${u('')}`, `${pct(R.downPct)} من سعر الوحدة`),
+      row('قيمة القسط', `${money(R.instalment)}${u('')}`, `${freqLabel(p.freq)} · آخر قسط ${money(R.lastInstalment)} ج.م`),
+      row('عدد الأقساط', `${R.n} قسط`, `${R.years} سنة`),
+      R.interestTotal > 0 ? row('المبلغ المقسط', money(R.financed) + u(''), 'سعر الوحدة − المقدم − دفعة التسليم') : '',
+      R.interestTotal > 0 ? row('إجمالي الفوائد', money(R.interestTotal) + u(''), R.balloon > 0 ? 'إجمالي الأقساط + دفعة التسليم − المبلغ المقسط' : 'إجمالي الأقساط − المبلغ المقسط') : '',
+      row('إجمالي الأقساط', money(R.totalInstalments) + u(''), R.interestTotal > 0 ? (R.balloon > 0 ? 'المبلغ المقسط + الفوائد − دفعة التسليم' : 'المبلغ المقسط + الفوائد') : `مجموع الـ${R.n} قسط · بدون فوائد`, 'strong'),
+      row('وديعة الصيانة', money(R.maintenance) + u(''), `${pct(R.maintenancePct / 100)} من سعر الوحدة`),
+      R.club ? row('رسوم النادي', money(R.club) + u('')) : '',
+      R.other ? row('رسوم أخرى', money(R.other) + u('')) : '',
+      row('إجمالي الرسوم', money(R.fees) + u(''), 'صيانة + نادي + أخرى'),
+      row('إجمالي التعاقد شامل الرسوم', money(R.totalContract) + u(''), 'سعر الوحدة + الرسوم'),
+      R.deliveryDate ? row('إجمالي المدفوع لحد الاستلام', money(R.paidUntilDelivery) + u(''), `المقدم + الأقساط لحد ${fmtDate(R.deliveryDate)} + الصيانة والرسوم · ${pct(R.pctPaidUntilDelivery)}`, 'strong') : '',
+      R.deliveryDate ? row('المتبقي بعد الاستلام', money(R.restAfterDelivery) + u(''), 'إجمالي التعاقد − المدفوع لحد الاستلام') : '',
       R.pricePerM2Net ? row('سعر المتر على الصافي', money(R.pricePerM2Net) + u('')) : '',
       R.effectivePerM2Net ? row('سعر المتر شامل الرسوم', money(R.effectivePerM2Net) + u('')) : ''
     ].join('');
@@ -666,15 +672,15 @@ import { num, clamp, parseDate, addMonths, isoDate, perYearOf, freqLabel, target
         <div class="cmp-sub">${freqLabel(x.plan.freq)} · ${x.R.n} قسط</div>
         <div class="cmp-rows">
           <div><span>المقدم</span><b>${money(x.R.down)}</b></div>
-          <div><span>الإجمالي</span><b>${money(x.R.totalPaid)}</b></div>
+          <div><span>إجمالي التعاقد</span><b>${money(x.R.totalContract)}</b></div>
           <div><span>سعر المتر شامل</span><b>${x.R.effectivePerM2Net ? money(x.R.effectivePerM2Net) : '—'}</b></div>
         </div></div>`;
     }).join('');
     if (saved.length) {
       const minInst = Math.min(...saved.map(x => x.R.instalment));
-      const minTotal = Math.min(...saved.map(x => x.R.totalPaid));
-      out.table = `<thead><tr><th>الخطة</th><th>القسط</th><th>الإجمالي</th></tr></thead><tbody>${
-        saved.map(x => `<tr><td style="white-space:normal">${esc(x.plan.name || '—')}${x.R.instalment === minInst ? ' ★' : ''}</td><td class="n">${money(x.R.instalment)}</td><td class="n">${money(x.R.totalPaid)}</td></tr>`).join('')
+      const minTotal = Math.min(...saved.map(x => x.R.totalContract));
+      out.table = `<thead><tr><th>الخطة</th><th>قيمة القسط</th><th>إجمالي التعاقد</th></tr></thead><tbody>${
+        saved.map(x => `<tr><td style="white-space:normal">${esc(x.plan.name || '—')}${x.R.instalment === minInst ? ' ★' : ''}</td><td class="n">${money(x.R.instalment)}</td><td class="n">${money(x.R.totalContract)}</td></tr>`).join('')
       }</tbody>`;
     } else out.table = '';
     out.errBox = '';
@@ -1058,8 +1064,12 @@ import { num, clamp, parseDate, addMonths, isoDate, perYearOf, freqLabel, target
       `المقدم: ${money(R.down)} ج.م (${pct(R.downPct)})`,
       `القسط ${freqLabel(p.freq)}: ${money(R.instalment)} ج.م × ${R.n}`,
       R.interestTotal > 0 ? `إجمالي الفوائد: ${money(R.interestTotal)} ج.م` : 'بدون فوائد',
-      `إجمالي المدفوع: ${money(R.totalPaid)} ج.م`,
-      `الرسوم: ${money(R.fees)} ج.م · السعر الفعلي: ${money(R.effectivePrice)} ج.م`,
+      `إجمالي الأقساط: ${money(R.totalInstalments)} ج.م`,
+      `وديعة الصيانة: ${money(R.maintenance)} ج.م`,
+      R.fees > R.maintenance ? `إجمالي الرسوم: ${money(R.fees)} ج.م` : '',
+      `إجمالي التعاقد شامل الرسوم: ${money(R.totalContract)} ج.م`,
+      R.deliveryDate ? `إجمالي المدفوع لحد الاستلام: ${money(R.paidUntilDelivery)} ج.م` : '',
+      R.deliveryDate ? `المتبقي بعد الاستلام: ${money(R.restAfterDelivery)} ج.م` : '',
       R.effectivePerM2Net ? `سعر المتر شامل الرسوم: ${money(R.effectivePerM2Net)} ج.م` : '',
       'الأرقام من مدخلاتك. المستشار — ذا كونسلتنت · 012 8497 4848'
     ].filter(Boolean).join('\n');
@@ -1283,7 +1293,7 @@ import { num, clamp, parseDate, addMonths, isoDate, perYearOf, freqLabel, target
     R(ctx, name, w - pad, y + 18, F.h3, C.gold2);
     const facts = isResale
       ? [X.area ? `${sqm(X.area)} صافي` : '', 'ريسيل', X.remCount ? `${X.remCount} قسط متبقي` : ''].filter(Boolean)
-      : [P.size ? `${sqm(P.size)} إجمالي` : '', P.netSize ? (P.size ? `${sqm(P.netSize)} صافي` : `${sqm(P.netSize)} مساحة`) : '', `${P.n} قسط ${freqLabel(state.plan.freq)}`, P.firstDate ? `أول قسط ${fmtDate(P.firstDate)}` : ''].filter(Boolean);
+      : [P.size ? `${sqm(P.size)} إجمالي` : '', P.netSize ? (P.size ? `${sqm(P.netSize)} صافي` : `${sqm(P.netSize)} مساحة`) : '', `${P.n} قسط ${freqLabel(state.plan.freq)}`, P.firstDate ? `أول قسط ${fmtDate(P.firstDate)}` : '', P.deliveryDate ? `التسليم ${fmtDate(P.deliveryDate)}` : ''].filter(Boolean);
     factsLine(ctx, facts, w - pad, y + 48, F.small, C.cream2);
     y += 78;
 
@@ -1304,9 +1314,9 @@ import { num, clamp, parseDate, addMonths, isoDate, perYearOf, freqLabel, target
       R(ctx, `القسط ${freqLabel(state.plan.freq)}`, rightX, y + 44, F.label, C.gold2);
       RR(ctx, money(P.instalment), rightX, y + 122, F.numXL, C.cream);
       R(ctx, `آخر قسط ${money(P.lastInstalment)} ج.م · ${P.n} قسط`, rightX, y + 154, F.small, C.cream2);
-      R(ctx, 'إجمالي المدفوع', midX, y + 44, F.label, C.cream3);
-      RR(ctx, money(P.totalPaid), midX, y + 100, F.numL, C.cream);
-      R(ctx, 'مقدم + أقساط + رسوم', midX, y + 132, F.small, C.cream3);
+      R(ctx, 'إجمالي التعاقد شامل الرسوم', midX, y + 44, F.label, C.cream3);
+      RR(ctx, money(P.totalContract), midX, y + 100, F.numL, C.cream);
+      R(ctx, 'سعر الوحدة + الصيانة والرسوم', midX, y + 132, F.small, C.cream3);
     }
     y += bandH + 34;
 
@@ -1323,11 +1333,14 @@ import { num, clamp, parseDate, addMonths, isoDate, perYearOf, freqLabel, target
     ].filter(Boolean) : [
       ['سعر الوحدة', money(P.price)],
       ['المقدم', `${money(P.down)} (${pct(P.downPct)})`],
-      ['المبلغ المقسط', money(P.financed)],
-      P.balloon > 0 ? ['دفعة التسليم', money(P.balloon)] : (P.fees > 0 ? ['الرسوم الإضافية', money(P.fees)] : null),
-      ['السعر الفعلي شامل الرسوم', money(P.effectivePrice)],
+      P.interestTotal > 0 ? ['المبلغ المقسط', money(P.financed)] : null,
+      P.balloon > 0 ? ['دفعة التسليم', money(P.balloon)] : null,
+      ['إجمالي الأقساط', money(P.totalInstalments)],
+      P.maintenance > 0 ? [`وديعة الصيانة (${pct(P.maintenancePct / 100)})`, money(P.maintenance)] : null,
+      P.club + P.other > 0 ? ['رسوم النادي وأخرى', money(P.club + P.other)] : null,
       P.effectivePerM2Net ? ['سعر المتر شامل الرسوم', money(P.effectivePerM2Net)] : null,
-      P.paidBeforeDelivery ? ['المدفوع قبل التسليم', `${money(P.paidBeforeDelivery)} (${pct(P.pctBeforeDelivery)})`] : null
+      P.deliveryDate ? ['إجمالي المدفوع لحد الاستلام', `${money(P.paidUntilDelivery)} (${pct(P.pctPaidUntilDelivery)})`] : null,
+      P.deliveryDate ? ['المتبقي بعد الاستلام', money(P.restAfterDelivery)] : null
     ].filter(Boolean);
 
     const valX = pad + 386;
@@ -1356,7 +1369,8 @@ import { num, clamp, parseDate, addMonths, isoDate, perYearOf, freqLabel, target
     // payment table
     if (!isResale) {
       const rows = P.rows;
-      const limit = state.sampleNote ? 9 : 12;
+      const limit = Math.max(4, Math.min(ROWS_P1, Math.floor((A4.h - 104 - 40 - y - 28) / 33)));
+      P1_LIMIT = limit;
       const shown = rows.slice(0, limit);
       R(ctx, 'جدول السداد', w - pad, y + 20, F.h3, C.cream);
       y += 40;
@@ -1369,7 +1383,8 @@ import { num, clamp, parseDate, addMonths, isoDate, perYearOf, freqLabel, target
     return c;
   }
 
-  const ROWS_P1 = 12;          // rows that fit under the summary on page 1
+  const ROWS_P1 = 12;          // max rows under the summary on page 1 (the actual count is computed while drawing)
+  let P1_LIMIT = ROWS_P1;      // rows that actually fitted on page 1
   const ROWS_CONT = 38;        // rows per continuation page (268 → 1650 at 33px)
 
   function proposalPage2(chunk, start, pageNo, pageCount, P) {
@@ -1421,7 +1436,7 @@ import { num, clamp, parseDate, addMonths, isoDate, perYearOf, freqLabel, target
     const pages = [proposalPage1()];
     const P = planR();
     if (state.route !== 'resale' && P.ok && P.rows.length > 0) {
-      const limit = state.sampleNote ? 9 : ROWS_P1;
+      const limit = P1_LIMIT;
       const rest = P.rows.slice(limit);
       const count = Math.ceil(rest.length / ROWS_CONT);
       for (let i = 0; i < count; i++) {
@@ -1491,8 +1506,8 @@ import { num, clamp, parseDate, addMonths, isoDate, perYearOf, freqLabel, target
       X.remTotal ? ['أقساط متبقية', money(X.remTotal)] : ['سعر المتر شامل التحويل', X.totalPerM2 ? money(X.totalPerM2) : '—']
     ] : [
       ['المقدم', `${money(P.down)} (${pct(P.downPct)})`],
-      ['إجمالي المدفوع', money(P.totalPaid)],
-      P.fees > 0 ? ['الرسوم الإضافية', money(P.fees)] : ['المبلغ المقسط', money(P.financed)],
+      ['إجمالي الأقساط', money(P.totalInstalments)],
+      P.deliveryDate ? ['إجمالي المدفوع لحد الاستلام', money(P.paidUntilDelivery)] : ['إجمالي التعاقد شامل الرسوم', money(P.totalContract)],
       ['سعر المتر شامل الرسوم', P.effectivePerM2Net ? money(P.effectivePerM2Net) : '—']
     ];
     const valX = pad + 386;
