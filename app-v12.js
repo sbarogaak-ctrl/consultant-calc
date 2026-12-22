@@ -291,9 +291,8 @@ import { num, clamp, parseDate, addMonths, isoDate, perYearOf, freqLabel, target
       R.other ? row('رسوم أخرى', money(R.other) + u('')) : '',
       row('إجمالي الرسوم', money(R.fees) + u(''), 'صيانة + نادي + أخرى'),
       row('إجمالي التعاقد شامل الرسوم', money(R.totalContract) + u(''), 'سعر الوحدة + الرسوم'),
-      R.deliveryDate ? row('إجمالي المدفوع لحد الاستلام', money(R.paidUntilDelivery) + u(''), `المقدم + الأقساط لحد ${fmtDate(R.deliveryDate)} + الصيانة والرسوم · ${pct(R.pctPaidUntilDelivery)}`, 'strong') : '',
-      R.deliveryDate ? row('من غير الرسوم', money(R.paidBeforeDelivery) + u(''), 'المقدم + الأقساط لحد التسليم · بدون الصيانة والرسوم') : '',
-      R.deliveryDate ? row('المتبقي بعد الاستلام', money(R.restAfterDelivery) + u(''), 'إجمالي التعاقد − المدفوع لحد الاستلام') : '',
+      R.deliveryDate ? row('المدفوع لحد الاستلام', money(R.paidBeforeDelivery) + u(''), `المقدم + الأقساط لحد ${fmtDate(R.deliveryDate)} · من غير الصيانة والرسوم · ${pct(R.pctBeforeDelivery)}`, 'strong') : '',
+      R.deliveryDate ? row('المتبقي بعد الاستلام', money(R.totalContract - R.paidBeforeDelivery) + u(''), 'إجمالي التعاقد − المدفوع لحد الاستلام') : '',
       R.pricePerM2Net ? row('سعر المتر على الصافي', money(R.pricePerM2Net) + u('')) : '',
       R.effectivePerM2Net ? row('سعر المتر شامل الرسوم', money(R.effectivePerM2Net) + u('')) : ''
     ].join('');
@@ -1069,8 +1068,8 @@ import { num, clamp, parseDate, addMonths, isoDate, perYearOf, freqLabel, target
       `وديعة الصيانة: ${money(R.maintenance)} ج.م`,
       R.fees > R.maintenance ? `إجمالي الرسوم: ${money(R.fees)} ج.م` : '',
       `إجمالي التعاقد شامل الرسوم: ${money(R.totalContract)} ج.م`,
-      R.deliveryDate ? `إجمالي المدفوع لحد الاستلام: ${money(R.paidUntilDelivery)} ج.م` : '',
-      R.deliveryDate ? `المتبقي بعد الاستلام: ${money(R.restAfterDelivery)} ج.م` : '',
+      R.deliveryDate ? `المدفوع لحد الاستلام: ${money(R.paidBeforeDelivery)} ج.م` : '',
+      R.deliveryDate ? `المتبقي بعد الاستلام: ${money(R.totalContract - R.paidBeforeDelivery)} ج.م` : '',
       R.effectivePerM2Net ? `سعر المتر شامل الرسوم: ${money(R.effectivePerM2Net)} ج.م` : '',
       'الأرقام من مدخلاتك. المستشار — ذا كونسلتنت · 012 8497 4848'
     ].filter(Boolean).join('\n');
@@ -1340,8 +1339,8 @@ import { num, clamp, parseDate, addMonths, isoDate, perYearOf, freqLabel, target
       P.maintenance > 0 ? [`وديعة الصيانة (${pct(P.maintenancePct / 100)})`, money(P.maintenance)] : null,
       P.club + P.other > 0 ? ['رسوم النادي وأخرى', money(P.club + P.other)] : null,
       P.effectivePerM2Net ? ['سعر المتر شامل الرسوم', money(P.effectivePerM2Net)] : null,
-      P.deliveryDate ? ['إجمالي المدفوع لحد الاستلام', `${money(P.paidUntilDelivery)} (${pct(P.pctPaidUntilDelivery)})`] : null,
-      P.deliveryDate ? ['المتبقي بعد الاستلام', money(P.restAfterDelivery)] : null
+      P.deliveryDate ? ['المدفوع لحد الاستلام', `${money(P.paidBeforeDelivery)} (${pct(P.pctBeforeDelivery)})`] : null,
+      P.deliveryDate ? ['المتبقي بعد الاستلام', money(P.totalContract - P.paidBeforeDelivery)] : null
     ].filter(Boolean);
 
     const valX = pad + 386;
@@ -1508,7 +1507,7 @@ import { num, clamp, parseDate, addMonths, isoDate, perYearOf, freqLabel, target
     ] : [
       ['المقدم', `${money(P.down)} (${pct(P.downPct)})`],
       ['إجمالي الأقساط', money(P.totalInstalments)],
-      P.deliveryDate ? ['إجمالي المدفوع لحد الاستلام', money(P.paidUntilDelivery)] : ['إجمالي التعاقد شامل الرسوم', money(P.totalContract)],
+      P.deliveryDate ? ['المدفوع لحد الاستلام', money(P.paidBeforeDelivery)] : ['إجمالي التعاقد شامل الرسوم', money(P.totalContract)],
       ['سعر المتر شامل الرسوم', P.effectivePerM2Net ? money(P.effectivePerM2Net) : '—']
     ];
     const valX = pad + 386;
