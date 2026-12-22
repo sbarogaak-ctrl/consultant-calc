@@ -2050,6 +2050,54 @@ function matchClientRow(m) {
     </button>`;
 }
 
+/* مطابقة من جوه العميل: نفس منطق logic.js، على ريكوست العميل ده، وكل وحدة بتقول ليه طلعت مطابقة */
+function matchWhyLine(m, c) {
+    const u = m.unit;
+    const out = [];
+    if (m.areaMatch === true) out.push(`المنطقة مطابقة · ${u.area}`);
+    else if (m.areaMatch === false) out.push(`منطقة مختلفة · ${u.area}`);
+    else out.push('المنطقة مش محددة');
+    if (m.typeMatch === true) out.push(`النوع مطابق · ${typeLabel(u.type)}`);
+    else if (m.typeMatch === false) out.push(`نوع مختلف · ${typeLabel(u.type)}`);
+    const to = Number(c.budgetTo) || 0;
+    const price = Number(u.price) || 0;
+    if (to > 0 && price > 0) out.push(price <= to ? `داخل الميزانية · ${money(price)}` : `فوق الميزانية · ${money(price)}`);
+    else if (!(price > 0)) out.push('السعر مش مسجل');
+    if (c.deliveryBy && u.deliveryYear) out.push(Number(u.deliveryYear) <= Number(c.deliveryBy) ? `التسليم مناسب · ${u.deliveryYear}` : `التسليم بعد طلبه · ${u.deliveryYear}`);
+    out.push(u.status === 'متاح' ? 'متاح' : (u.status || 'حالة مش مسجلة'));
+    return out;
+}
+
+function openClientMatch(id) {
+    const c = S.data.clients.find((x) => x.id === id);
+    if (!c) return;
+    const units = S.data.units || [];
+    let body;
+    if (!units.length) body = '<div class="empty">ضيف وحدات الأول عشان تعمل مطابقة.</div>';
+    else {
+        const list = matchUnitsForClient(c, units).filter((m) => m.score > 0);
+        body = list.length
+            ? `<div class="list">${list.map((m) => {
+                const u = m.unit;
+                return `<button class="li" data-act="openUnit" data-id="${u.id}">
+                  <span class="li-main">
+                    <span class="li-top"><span class="li-name">${esc(u.project)}</span>${bandChip(m.band)}</span>
+                    <span class="li-sub">${esc(u.area)} · ${esc(typeLabel(u.type))} · ${esc(u.space || '—')} م² · تسليم ${esc(u.deliveryYear || '—')}</span>
+                    <span class="li-sub">${priceLine(u)} · مقدم ${esc(u.down || '—')}%</span>
+                    <span class="chips-row" style="margin-top:5px">${matchWhyLine(m, c).map((w) => `<span class="chip neutral plain">${esc(w)}</span>`).join('')}</span>
+                  </span>
+                  <span class="li-end"><span class="li-num">${m.score}</span><br><span class="li-sub">نقطة</span></span>
+                </button>`;
+            }).join('')}</div>`
+            : '<div class="empty">مفيش وحدات مطابقة للعميل ده.</div>';
+    }
+    openSheet('مطابقة الوحدات', `
+      <p class="hint-line">${esc(c.name)} · ${esc((c.areas || []).join(' · ') || 'من غير مناطق')} · ${esc((c.types || []).map(typeLabel).join(' · ') || 'من غير نوع')} · ${esc(budgetText(c))}</p>
+      ${body}
+      <p class="note">الترتيب بالأقرب لطلب العميل، وكل وحدة مكتوب جنبها ليه طلعت مطابقة.</p>`);
+    sheetReopen(() => openClientMatch(id));
+}
+
 /* ---------- smart search ---------- */
 const EXAMPLES = [
     'شقق التجمع تحت 6 مليون مستلم 2027',
@@ -3208,7 +3256,7 @@ function onClick(e) {
         case 'fillFromUnit': openUnitPicker(); break;
         case 'pickUnit': fillCalcFromUnit(id); break;
         case 'calcUnit': fillCalcFromUnit(id); break;
-        case 'matchClient': S.ui.matchMode = 'client'; S.ui.matchClientId = id; closeSheet(); go('match'); break;
+        case 'matchClient': openClientMatch(id); break;
         case 'matchUnit': S.ui.matchMode = 'unit'; S.ui.matchUnitId = id; closeSheet(); go('match'); break;
         case 'calcClient': calcFromClient(id); break;
         case 'waClient': waClient(id); break;
