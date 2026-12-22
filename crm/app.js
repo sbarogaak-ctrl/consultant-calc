@@ -1304,7 +1304,52 @@ async function impDo() {
         <div class="row"><span class="lab">${IMP_T('مرفوض', 'Rejected')}</span><span class="val">${a.bad.length}</span></div>
         <div class="row"><span class="lab">${IMP_T('الوقت', 'Time')}</span><span class="val">${secs} ${IMP_T('ثانية', 's')}</span></div>
       </div>
-      <p class="hint-line">${IMP_T('الملف', 'File')}: ${esc(IMP.fileName)}</p>`);
+      <p class="hint-line">${IMP_T('الملف', 'File')}: ${esc(IMP.fileName)}</p>
+      ${unassignedList().length ? `<div class="verdict warn" style="margin-top:10px">
+        <div class="verdict-head"><span class="verdict-title">${I18N.isEn() ? unassignedList().length + ' leads have no owner' : unassignedList().length + ' ليد من غير مسؤول'}</span></div>
+        <p>${I18N.isEn() ? 'They will not appear for any seller until you distribute them.' : 'مش هيظهروا لأي بياع لحد ما توزعهم.'}</p>
+        <button class="btn primary block" style="margin-top:8px" data-act="assignSheet">${I18N.isEn() ? 'Distribute now' : 'وزّعهم دلوقتي'}</button>
+      </div>` : ''}`);
+}
+
+const unassignedList = () => activeClients().filter((c) => !String(c.owner || '').trim());
+const sellersList = () => liveTeam().filter((m) => m.role === 'seller');
+function assignSheet() {
+    if (myRole() !== 'lead') { toast(I18N.isEn() ? 'Team lead only' : 'التيم ليدر بس'); return; }
+    const list = unassignedList();
+    const sellers = sellersList();
+    openSheet(I18N.isEn() ? 'Distribute leads' : 'توزيع الليدز', `
+      ${list.length ? `<p class="hint-line">${I18N.isEn() ? 'Pick the leads, then the seller.' : 'اختار الليدز، وبعدين البياع.'}</p>
+      <div class="rows">${list.slice(0, 60).map((c) => `<label class="row" style="display:flex;gap:8px;align-items:center">
+        <input type="checkbox" class="asg" value="${esc(c.id)}" checked />
+        <span class="lab" style="flex:1">${esc(c.name)} <small>${esc(c.phone || '')}</small></span>
+        <span class="val">${esc(c.source || '')}</span></label>`).join('')}</div>
+      <div class="field"><label class="field-label">${I18N.isEn() ? 'Seller' : 'البياع'}</label>
+        <span class="input-wrap"><select class="sel" id="asg_owner">${sellers.length ? sellers.map((m) => `<option value="${esc(m.name)}">${esc(m.name)}</option>`).join('') : `<option value="">${I18N.isEn() ? 'No sellers yet' : 'مفيش بياعين مسجلين'}</option>`}</select></span></div>
+      <button class="btn primary block" data-act="assignDo">${I18N.isEn() ? 'Distribute' : 'وزّع'}</button>`
+      : `<p class="hint-line">${I18N.isEn() ? 'Every lead has an owner.' : 'كل الليدز ليها مسؤول.'}</p>`}`);
+    sheetReopen(() => assignSheet());
+}
+async function assignDo() {
+    if (myRole() !== 'lead') return;
+    const owner = (($('#asg_owner') || {}).value || '').trim();
+    if (!owner) { toast(I18N.isEn() ? 'Pick a seller first' : 'اختار بياع الأول'); return; }
+    const ids = [...document.querySelectorAll('.asg')].filter((x) => x.checked).map((x) => x.value);
+    let n = 0;
+    for (const id of ids) {
+        const c = S.data.clients.find((x) => x.id === id);
+        if (!c) continue;
+        c.owner = owner;
+        c.assignedAt = Date.now();
+        c.updatedAt = Date.now();
+        c.fieldTimes = Object.assign({}, c.fieldTimes || {}, { owner: Date.now() });
+        await DB.put('clients', c);
+        n++;
+    }
+    toast(I18N.isEn() ? n + ' leads assigned to ' + owner : 'اتوزع ' + n + ' ليد على ' + owner);
+    syncNow({ quiet: true });
+    closeSheet();
+    render();
 }
 
 function clientsHTML() {
@@ -1321,6 +1366,7 @@ function clientsHTML() {
         .filter((c) => fSrc === 'all' || String(c.source || '').trim() === fSrc)
         .filter((c) => fArea === 'all' || (c.areas || []).indexOf(fArea) > -1)
         .filter((c) => !S.ui.lateOnly || isLate(c))
+        .filter((c) => !S.ui.assignOnly || !String(c.owner || '').trim())
         .filter((c) => !q || norm(c.name || '').includes(norm(q)) || phoneMatch(c.phone, q) || (c.areas || []).some((a) => norm(a).includes(norm(q))))
         .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar'));
 
@@ -1338,6 +1384,7 @@ function clientsHTML() {
       ${STAGES.map((s) => `<button class="f" data-stage="${s.id}" aria-pressed="${stage === s.id}">${s.label}</button>`).join('')}
       <button class="f" data-stage="archived" aria-pressed="${stage === 'archived'}">مؤرشف</button>
       <button class="f" data-late="1" aria-pressed="${S.ui.lateOnly ? 'true' : 'false'}">${I18N.isEn() ? 'Late' : 'متأخر'} · ${lateList().length}</button>
+      ${myRole() === 'lead' ? `<button class="f" data-unassigned="1" aria-pressed="${S.ui.assignOnly ? 'true' : 'false'}">${I18N.isEn() ? 'Needs owner' : 'محتاج توزيع'} · ${unassignedList().length}</button>` : ''}
     </div>
     ${srcList.length ? `<div class="filters">
       <button class="f" data-fsrc="all" aria-pressed="${fSrc === 'all'}">كل المصادر</button>
@@ -1363,9 +1410,10 @@ function clientRow(c) {
         : (c.nextFollowUp ? '' : `<span class="chip neutral">${I18N.isEn() ? 'No follow-up' : 'بدون متابعة'}</span>`);
     const sent = c.lastOffer ? `<span class="chip ok">اتبعتله عرض</span>` : '';
     const arch = c.archivedAt ? `<span class="chip warn">مؤرشف</span>` : '';
+    const needOwner = (myRole() === 'lead' && !String(c.owner || '').trim() && !c.archivedAt) ? `<span class="chip bad">${I18N.isEn() ? 'Needs owner' : 'محتاج توزيع'}</span>` : '';
     return `<button class="li" data-act="openClient" data-id="${c.id}">
       <span class="li-main">
-        <span class="li-top"><span class="li-name">${esc(c.name)}</span>${stageChip(c.stage)}${due}${sent}${arch}</span>
+        <span class="li-top"><span class="li-name">${esc(c.name)}</span>${stageChip(c.stage)}${needOwner}${due}${sent}${arch}</span>
         <span class="li-sub">${esc(c.phone || 'من غير رقم')} · ${esc(budget)}</span>
         <span class="li-sub">${esc(areas)}</span>
       </span>
@@ -3035,6 +3083,8 @@ function onClick(e) {
         case 'teamDel': teamDel(id); break;
         case 'pickMe': pickMe(id); break;
         case 'conflictSheet': conflictSheet(); break;
+        case 'assignSheet': assignSheet(); break;
+        case 'assignDo': assignDo(); break;
         case 'cfLocal': resolveConflict(id, 'local'); break;
         case 'cfRemote': resolveConflict(id, 'remote'); break;
         case 'claimLead': claimLead(); break;
