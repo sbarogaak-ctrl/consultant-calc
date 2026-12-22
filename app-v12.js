@@ -292,7 +292,7 @@ import { num, clamp, parseDate, addMonths, isoDate, perYearOf, freqLabel, target
       row('إجمالي الرسوم', money(R.fees) + u(''), 'صيانة + نادي + أخرى'),
       row('إجمالي التعاقد شامل الرسوم', money(R.totalContract) + u(''), 'سعر الوحدة + الرسوم'),
       R.deliveryDate ? row('المدفوع لحد الاستلام', money(R.paidBeforeDelivery) + u(''), `المقدم + الأقساط لحد ${fmtDate(R.deliveryDate)} · من غير الصيانة والرسوم · ${pct(R.pctBeforeDelivery)}`, 'strong') : '',
-      R.deliveryDate ? row('المتبقي بعد الاستلام', money(R.totalContract - R.paidBeforeDelivery) + u(''), 'إجمالي التعاقد − المدفوع لحد الاستلام') : '',
+      R.deliveryDate ? row('المتبقي بعد الاستلام', money(R.totalContract - R.paidBeforeDelivery) + u(''), 'إجمالي التعاقد شامل الرسوم − المدفوع لحد الاستلام') : '',
       R.pricePerM2Net ? row('سعر المتر على الصافي', money(R.pricePerM2Net) + u('')) : '',
       R.effectivePerM2Net ? row('سعر المتر شامل الرسوم', money(R.effectivePerM2Net) + u('')) : ''
     ].join('');
