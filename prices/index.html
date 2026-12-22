@@ -94,13 +94,18 @@ td{font-size:11.5px}
 <div id="tab3">
   <div class="cov" id="cov2" style="background:rgba(227,200,138,.10);border-color:rgba(227,200,138,.35);color:#f0e3c2"></div>
   <div class="card">
+    <div class="seg" style="display:flex;gap:6px;margin-bottom:12px">
+      <div class="tab on" id="bA" style="flex:1;font-size:12.5px">شقق وبنتهاوس</div>
+      <div class="tab" id="bV" style="flex:1;font-size:12.5px">فيلات ودوبلكس</div>
+    </div>
     <label for="p3">المشروع (جاهز للاستلام)</label>
     <select id="p3"></select>
     <div id="out3"></div>
   </div>
   <div class="card">
-    <div style="font-size:13.5px;color:var(--gold);font-weight:600">مشروعات الطبقة التانية (<span id="cnt3"></span>)</div>
-    <div style="overflow-x:auto"><table style="min-width:430px"><thead><tr><th style="width:34%">المشروع</th><th style="width:9%">وحدات</th><th style="width:11%">بسعر</th><th style="width:26%">النطاق /م²</th><th class="c-date" style="width:20%">المنطقة</th></tr></thead><tbody id="tbl3"></tbody></table></div>
+    <div style="font-size:13.5px;color:var(--gold);font-weight:600">مشروعات جاهز للاستلام (<span id="cnt3"></span>)</div>
+    <div style="font-size:11px;color:#8fa0b4;margin-top:4px" id="cnt3note"></div>
+    <div style="overflow-x:auto"><table style="min-width:430px"><thead><tr><th style="width:38%">المشروع</th><th style="width:16%">وحدات بسعر</th><th style="width:28%">النطاق /م²</th><th class="c-date" style="width:18%">المنطقة</th></tr></thead><tbody id="tbl3"></tbody></table></div>
     <div class="note">مصدر خارجي (شيت إسلام حسني). سعر المتر موجود في 997 صف من 1093 — الـ96 الباقيين مش داخلين في أي رقم.</div>
   </div>
 </div>
@@ -111,7 +116,7 @@ td{font-size:11.5px}
   <div class="note">كل رقم من ملف من ملفات محمود، ومكتوب معاه تاريخ الملف. الأرقام أسعار معروضة قابلة للتفاوض، مش صفقات بيع.</div>
 </div>
 </div>
-<script src="data.js"></script>
+<script src="data.js?v=20261223b"></script>
 <script>
 var D = window.DATA;
 function fmt(n){ return Math.round(n).toLocaleString('en-US'); }
@@ -119,7 +124,10 @@ var cov = D.coverage;
 document.getElementById('cov').innerHTML =
   'التغطية: <b>'+cov.projects_ok+' مجموعة</b> فيها عينات كافية، من أصل <b>'+cov.projects_total+'</b>. '+
   'و'+cov.projects_small+' مجموعة عينة صغيرة، و'+cov.projects_single+' مجموعة بسعر واحد. '+
-  'إجمالي <b>'+cov.units_priced+' وحدة مسعّرة</b> بعد دمج '+cov.dup_rows_removed+' صف مكرر. النوع معلن في '+ (cov.units_priced-cov.units_type_unknown) +' وحدة' + (cov.units_type_from_sheet ? ' (منها '+cov.units_type_from_sheet+' من اسم الشيت في المصدر)' : '') + '، و'+cov.units_type_unknown+' لسه مش معلن. '+
+  '<b>'+cov.units_priced+' وحدة إجمالًا</b>، وملفاتهم كلهم ٢٠٢٥ أو أحدث (المشاريع القديمة اتشالت). '+
+  ((cov.units_priced-cov.units_type_unknown) > 0
+     ? 'النوع معلن في '+(cov.units_priced-cov.units_type_unknown)+' وحدة'+(cov.units_type_from_sheet ? ' (منها '+cov.units_type_from_sheet+' من اسم الشيت في المصدر)' : '')+'، و'+cov.units_type_unknown+' لسه مش معلن. '
+     : 'الملفات الباقية مفيهاش عمود نوع خالص — كل الـ'+cov.units_type_unknown+' وحدة نوعها مش معلن. ')+
   'و'+cov.units_conflict+' وحدة ليها أكتر من سعر في المصدر (كل أسعارها داخلة النطاق، ومحسوبة مرة واحدة). '+
   'كل التواريخ تحت هي تاريخ آخر تعديل للملف، مش تاريخ عرض السعر.';
 document.getElementById('cnt').textContent = D.projects.length;
@@ -215,50 +223,75 @@ document.getElementById('go2').addEventListener('click', function(){
   var c = L.coverage;
   document.getElementById('cov2').innerHTML =
     '<b>طبقة تانية منفصلة — مش من ملفات محمود.</b> ' + c.projects + ' مشروع · ' + c.devs + ' مطور · ' + c.regions + ' مناطق · ' + c.rows + ' صف، سعر المتر معلن في ' + c.rows_ppm + '. ' +
-    'فيهم <b>' + c.projects_ok + ' مشروع</b> عنده ٥ عينات أو أكتر. ' +
+    'فيهم <b>' + c.projects_ok_all + ' مشروع</b> عنده ٥ صفوف بسعر أو أكتر (شقق وبنتهاوس لوحدها: ' + c.projects_ok + '). ' +
     'الحالة: <b>' + L.date_status + '</b> — عمره شهر. ' + L.note;
 
   var s3 = document.getElementById('p3'), out = document.getElementById('out3');
-  L.projects.forEach(function(p,i){
-    var o = document.createElement('option'); o.value = i;
-    o.textContent = p.proj + (p.dev.length ? ' — ' + p.dev[0] : '') + (p.his ? ' ★' : '');
-    s3.appendChild(o);
-  });
+  var BUCKET = 'apt';
+  var bA = document.getElementById('bA'), bV = document.getElementById('bV');
+  function setBucket(b){
+    BUCKET = b;
+    bA.classList.toggle('on', b === 'apt'); bV.classList.toggle('on', b === 'villa');
+    fillSelect(); render3(); fillTable();
+  }
+  function pool(){ return L.projects.filter(function(p){ return p.buckets[BUCKET] && p.buckets[BUCKET].n > 0; }); }
+  function fillSelect(){
+    var cur = s3.value;
+    s3.innerHTML = '';
+    pool().forEach(function(p,i){
+      var o = document.createElement('option'); o.value = i;
+      o.textContent = p.proj + (p.dev.length ? ' — ' + p.dev[0] : '') + (p.his ? ' ★' : '');
+      s3.appendChild(o);
+    });
+    var hisIdx = pool().findIndex(function(p){ return p.his; });
+    s3.value = hisIdx >= 0 ? hisIdx : 0;
+    if (cur !== '' && cur < pool().length) { /* keep */ }
+  }
   function render3(){
-    var p = L.projects[+s3.value];
+    var p = pool()[+s3.value]; if (!p) { out.innerHTML = ''; return; }
+    var b = p.buckets[BUCKET];
     var h = '<div style="margin-top:12px">';
-    h += p.nppm >= 5 ? '<span class="badge b-ok">عينة كافية</span>' : (p.nppm >= 2 ? '<span class="badge b-small">عينة صغيرة</span>' : '<span class="badge b-single">أقل من عينتين</span>');
+    h += b.nppm >= 5 ? '<span class="badge b-ok">عينة كافية</span>' : (b.nppm >= 3 ? '<span class="badge b-small">عينة صغيرة</span>' : '<span class="badge b-single">أقل من ٣ صفوف</span>');
     if (p.his) h += '<span class="badge b-ok">★ محمود بيشتغل فيه</span>';
     h += '</div>';
-    h += '<div class="big" style="margin-top:8px">' + (p.min ? fmt(p.min) + ' — ' + fmt(p.max) + ' ج/م²' : 'مفيش سعر متر في المصدر') + '</div>';
-    if (p.min) h += '<div class="note">وسيط ' + fmt(p.med) + ' ج/م² · من ' + p.nppm + ' صف فيها سعر متر (من ' + p.n + ' صف للمشروع)</div>';
+    if (b.nppm < 3) {
+      h += '<div class="big" style="margin-top:8px;font-size:19px">مفيش رقم</div>';
+      h += '<div class="note">أقل من ٣ صفوف فيها سعر متر في الفئة دي (' + b.nppm + ' صف).</div>';
+    } else {
+      h += '<div class="big" style="margin-top:8px">' + fmt(b.min) + ' — ' + fmt(b.max) + ' ج/م²</div>';
+      h += '<div class="note">وسيط ' + fmt(b.med) + ' ج/م² · من ' + b.nppm + ' صف فيها سعر متر (من ' + b.n + ' صف في الفئة)</div>';
+    }
     h += '<div class="grid">';
     h += '<div class="cell"><div class="k">المطور</div><div class="v" style="font-size:13px">' + (p.dev.join(' / ') || '—') + '</div></div>';
     h += '<div class="cell"><div class="k">المنطقة</div><div class="v" style="font-size:13px">' + p.region.join(' / ') + (p.dest.length ? ' — ' + p.dest.join(' / ') : '') + '</div></div>';
-    h += '<div class="cell"><div class="k">مساحات (م²)</div><div class="v" style="font-size:13px">' + (p.bua ? 'من ' + p.bua[0] + ' لـ ' + p.bua[1] : '—') + '</div></div>';
-    h += '<div class="cell"><div class="k">غرف</div><div class="v" style="font-size:13px">' + (p.beds ? 'من ' + p.beds[0] + ' لـ ' + p.beds[1] : '—') + '</div></div>';
+    h += '<div class="cell"><div class="k">مساحات (م²)</div><div class="v" style="font-size:13px">' + (b.bua ? 'من ' + b.bua[0] + ' لـ ' + b.bua[1] : '—') + '</div></div>';
+    h += '<div class="cell"><div class="k">غرف</div><div class="v" style="font-size:13px">' + (b.beds ? 'من ' + b.beds[0] + ' لـ ' + b.beds[1] : '—') + '</div></div>';
     h += '</div>';
-    h += '<div class="note">أنواع الوحدات: ' + p.types.map(function(t){ return t[0] + ' (' + t[1] + ')'; }).join(' · ') + '</div>';
-    if (p.fins.length) h += '<div class="note">التشطيب: ' + p.fins.map(function(t){ return t[0] + ' (' + t[1] + ')'; }).join(' · ') + '</div>';
-    if (p.deliv.length) h += '<div class="note">الاستلام: ' + p.deliv.map(function(t){ return t[0] + ' (' + t[1] + ')'; }).join(' · ') + '</div>';
+    h += '<div class="note">أنواع الوحدات في الفئة: ' + b.types.map(function(t){ return t[0] + ' (' + t[1] + ')'; }).join(' · ') + '</div>';
     h += '<div class="warn">تاريخ الشيت ٢٥ نوفمبر ٢٠٢٦ (محمود قاله بنفسه). أي مشروع اتغيّر سعره بعد كده مش محدّث هنا.</div>';
     out.innerHTML = h;
   }
+  function fillTable(){
+    var tb3 = document.getElementById('tbl3'); tb3.innerHTML = '';
+    var shown = pool().filter(function(p){ return p.buckets[BUCKET].nppm >= 3; });
+    shown.forEach(function(p){
+      var b = p.buckets[BUCKET];
+      var tr = document.createElement('tr');
+      tr.innerHTML = '<td>' + p.proj + (p.his ? ' ★' : '') + '<div style="font-size:10px;color:#8fa0b4">' + (p.dev[0] || '') + '</div></td>' +
+        '<td class="n">' + b.nppm + '</td>' +
+        '<td class="n">' + (b.nppm >= 3 ? fmt(b.min) + '–' + fmt(b.max) : '—') + '</td>' +
+        '<td class="c-date" style="font-size:10.5px">' + p.region.join(' / ') + '</td>';
+      tb3.appendChild(tr);
+    });
+    document.getElementById('cnt3').textContent = shown.length;
+    document.getElementById('cnt3note').textContent = shown.length + ' مشروع عندهم ٣ صفوف بسعر أو أكتر في الفئة المختارة';
+  }
+  bA.addEventListener('click', function(){ setBucket('apt'); });
+  bV.addEventListener('click', function(){ setBucket('villa'); });
   s3.addEventListener('change', render3);
   var Q3 = new URLSearchParams(location.search);
-  if (Q3.get('p3')) { s3.value = Q3.get('p3'); }
-  render3();
-
-  var tb3 = document.getElementById('tbl3');
-  L.projects.forEach(function(p){
-    var tr = document.createElement('tr');
-    tr.innerHTML = '<td>' + p.proj + (p.his ? ' ★' : '') + '<div style="font-size:10px;color:#8fa0b4">' + (p.dev[0] || '') + '</div></td>' +
-      '<td class="n">' + p.n + '</td><td class="n">' + p.nppm + '</td>' +
-      '<td class="n">' + (p.min ? fmt(p.min) + '–' + fmt(p.max) : '—') + '</td>' +
-      '<td class="c-date" style="font-size:10.5px">' + p.region.join(' / ') + '</td>';
-    tb3.appendChild(tr);
-  });
-  document.getElementById('cnt3').textContent = L.projects.length;
+  if (Q3.get('b') === 'villa') BUCKET = 'villa';
+  setBucket(BUCKET);
 })();
 
 var tb = document.getElementById('tbl');
