@@ -5,7 +5,7 @@
 import * as DB from './db.js';
 import { planCalc, num, isoDate } from '../calc-engine.js';
 import * as SYNC from './sync.js';
-import * as I18N from './i18n.js?v=897838';
+import * as I18N from './i18n.js?v=898288';
 import {
     AREAS, TYPES, STAGES, UNIT_STATUS, PURPOSES, PAY_METHODS, TOUCH_TYPES,
     typeLabel, stageLabel, parseQuery, chipsFor, filterUnits, norm,
@@ -1157,6 +1157,9 @@ function impOpen() {
       <p class="hint-line">${IMP_T('CSV أو Excel من الجهاز. الأعمدة بتتطابق تلقائي — عدّلها قبل ما تستورد.', 'CSV or Excel from this device. Columns are matched automatically - adjust them before importing.')}</p>
       <div class="field"><label class="field-label">${IMP_T('الملف', 'File')}</label>
         <input type="file" id="impFile" accept=".csv,.xlsx,.xls,text/csv" /></div>
+      <div class="field"><label class="field-label">${IMP_T('أو لينك Google Sheet', 'Or a Google Sheet link')}</label>
+        <div style="display:flex;gap:8px"><input id="impSheetUrl" type="url" placeholder="https://docs.google.com/spreadsheets/d/..." style="flex:1" />
+        <button class="btn ghost" data-act="impSheet">${IMP_T('اقرا', 'Read')}</button></div></div>
       <div id="impOut"></div>`);
     setTimeout(() => {
         const inp = $('#impFile');
@@ -1178,6 +1181,35 @@ function impOpen() {
             });
         };
     }, 30);
+}
+
+function impSheetId_(url) {
+    const m = String(url || '').match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+    return m ? m[1] : '';
+}
+async function impFromSheet() {
+    const box = $('#impOut');
+    const inp = $('#impSheetUrl');
+    const url = inp ? inp.value.trim() : '';
+    const id = impSheetId_(url);
+    const gw = (window.CRM_CONFIG && window.CRM_CONFIG.gateway) || '';
+    if (!gw) { box.innerHTML = '<p class="hint-line">' + IMP_T('مفيش بوابة مربوطة', 'No gateway configured') + '</p>'; return; }
+    if (!id) { box.innerHTML = '<p class="hint-line">' + IMP_T('اللينك مش لينك شيت صحيح', 'That is not a Google Sheet link') + '</p>'; return; }
+    box.innerHTML = '<p class="hint-line">' + IMP_T('بيقرا الشيت…', 'Reading the sheet…') + '</p>';
+    try {
+        const r = await fetch(gw + '?action=import.sheet&id=' + encodeURIComponent(id), { cache: 'no-store' });
+        const j = await r.json();
+        if (!j || !j.ok) throw new Error((j && j.error) || 'gateway_error');
+        const rows = impParseCsv(j.csv);
+        if (!rows.length) { box.innerHTML = '<p class="hint-line">' + IMP_T('الشيت فاضي.', 'The sheet is empty.') + '</p>'; return; }
+        IMP.rows = rows;
+        IMP.headers = rows[0].map((h) => String(h || '').trim());
+        IMP.fileName = (j.title || 'sheet') + ' · ' + (j.tab || '');
+        IMP.map = impGuessMap(IMP.headers);
+        impRender();
+    } catch (e) {
+        box.innerHTML = '<p class="hint-line">' + esc(IMP_T('مقدرتش أقرا الشيت', 'Could not read the sheet')) + ': ' + esc((e && e.message) || '') + '</p>';
+    }
 }
 
 async function impDo() {
@@ -2697,6 +2729,7 @@ function onClick(e) {
         case 'openSettings': openSettings(); break;
         case 'impOpen': impOpen(); break;
         case 'impDo': impDo(); break;
+        case 'impSheet': impFromSheet(); break;
         case 'saveCode': saveCode(); break;
         case 'confirmRecovery': confirmRecovery(); break;
         case 'copyRecovery': copyRecovery(); break;
