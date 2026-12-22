@@ -2211,7 +2211,8 @@ function calcHTML() {
     <section class="card">
       <div class="card-head"><h2 class="card-title">الأرقام</h2><span class="card-hint">كل رقم وازاي اتجاب</span></div>
       <div class="rows" id="calcRows"></div>
-    </section>`;
+    </section>
+    <div style="height:96px" aria-hidden="true"></div>`;
 }
 
 let calcDraftTimer = null;
