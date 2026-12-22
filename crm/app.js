@@ -5,7 +5,7 @@
 import * as DB from './db.js';
 import { planCalc, num, isoDate } from '../calc-engine.js';
 import * as SYNC from './sync.js';
-import * as I18N from './i18n.js?v=898323';
+import * as I18N from './i18n.js?v=941042';
 import {
     AREAS, TYPES, STAGES, UNIT_STATUS, PURPOSES, PAY_METHODS, TOUCH_TYPES,
     typeLabel, stageLabel, parseQuery, chipsFor, filterUnits, norm,
@@ -84,6 +84,7 @@ const S = {
         contractDate: todayISO(), firstDate: addMonthsISO(todayISO(), 1), deliveryDate: addMonthsISO(todayISO(), 18)
     },
     meta: { lastBackupAt: null, schema: DB.SCHEMA },
+    team: [], me: '',
     lock: { mode: 'loading', salt: null, hash: null, attempts: 0, until: 0, err: '' }
 };
 
@@ -145,15 +146,15 @@ const dueClients = (tab) => {
     const mode = tab || 'today';
     return S.data.clients
         .filter((c) => {
-            if (c.archivedAt || !c.nextFollowUp) return false;
+            if (c.archivedAt || !c.nextFollowUp || !canSee(c)) return false;
             if (mode === 'today') return c.nextFollowUp <= t;
             if (mode === 'tomorrow') return c.nextFollowUp === tomorrow;
             return c.nextFollowUp > tomorrow && c.nextFollowUp <= weekEnd;
         })
         .sort((a, b) => (a.nextFollowUp < b.nextFollowUp ? -1 : a.nextFollowUp > b.nextFollowUp ? 1 : 0));
 };
-const noFollowClients = () => S.data.clients.filter((c) => !c.archivedAt && !c.nextFollowUp);
-const activeClients = () => S.data.clients.filter((c) => !c.archivedAt);
+const noFollowClients = () => S.data.clients.filter((c) => !c.archivedAt && !c.nextFollowUp && canSee(c));
+const activeClients = () => S.data.clients.filter((c) => !c.archivedAt && canSee(c));
 const archivedCount = () => S.data.clients.filter((c) => !!c.archivedAt).length;
 const reservedCount = () => S.data.units.filter((u) => u.status === 'محجوز' || u.status === 'مباع').length;
 
@@ -178,7 +179,7 @@ function headerHTML() {
       <img class="app-logo" src="./icons/icon-192.png" alt="المستشار" width="32" height="32" />
       <div class="app-brand">
         <span class="app-title">المستشار CRM</span>
-        <span class="app-tag">عملاء · وحدات · متابعات</span>
+        <span class="app-tag">${S.me ? esc(S.me) + ' · ' + esc(roleLabel(myRole())) : 'عملاء · وحدات · متابعات'}</span>
       </div>
       <div class="header-actions">
       <button class="icon-btn" data-nav="search" aria-label="البحث"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
@@ -801,8 +802,8 @@ function homeHTML() {
     </section>
 
     <div class="actions">
-      <button class="btn primary" data-act="newClient">＋ عميل جديد</button>
-      <button class="btn ghost" data-act="allActivity">سجل النشاط</button>
+      ${canEdit() ? `<button class="btn primary" data-act="newClient">＋ ${I18N.isEn() ? 'New client' : 'عميل جديد'}</button>` : ''}
+      <button class="btn ghost" data-act="allActivity">${I18N.isEn() ? 'Activity log' : 'سجل النشاط'}</button>
     </div>`;
 }
 
@@ -1228,7 +1229,7 @@ async function impDo() {
             id: uid('cl'), name: r.name, phone: r.phone, areas: [], types: [],
             budgetFrom: '', budgetTo: '',
             project: g('project'), unitName: g('unit'), price: g('price') ? digitsOnly(g('price')) : '',
-            source: g('source'), notes: g('notes'), stage: 'new',
+            source: g('source'), notes: g('notes'), stage: 'new', owner: g('owner') || S.me || '',
             nextFollowUp: impNormDate(g('nextFollowUp')),
             createdAt: Date.now(), updatedAt: Date.now(), interests: []
         };
@@ -1257,6 +1258,7 @@ function clientsHTML() {
     const srcList = Array.from(new Set(S.data.clients.map((c) => String(c.source || '').trim()).filter(Boolean)));
     const areaList = Array.from(new Set(S.data.clients.reduce((a, c) => a.concat(c.areas || []), [])));
     const rows = S.data.clients
+        .filter((c) => canSee(c))
         .filter((c) => (stage === 'archived' ? !!c.archivedAt : !c.archivedAt))
         .filter((c) => (stage === 'all' || stage === 'archived' || c.stage === stage))
         .filter((c) => fSrc === 'all' || String(c.source || '').trim() === fSrc)
@@ -1291,8 +1293,8 @@ function clientsHTML() {
             ? `<div class="empty">مفيش عملاء بالفلتر ده.<br>جرّب «الكل» أو غيّر البحث.</div>`
             : `<div class="empty">مفيش عملاء لسه.<br>ابدأ بزرار «عميل جديد» تحت.</div>`)}
     ${hubCards()}
-    <div class="actions" style="margin:10px 16px 0"><button class="btn ghost block" data-act="impOpen">استيراد من ملف (CSV / Excel)</button></div>
-    <button class="fab" data-act="newClient"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 5v14M5 12h14"/></svg>عميل جديد</button>`;
+    ${canEdit() ? `<div class="actions" style="margin:10px 16px 0"><button class="btn ghost block" data-act="impOpen">استيراد من ملف (CSV / Excel)</button></div>` : ''}
+    ${canEdit() ? `<button class="fab" data-act="newClient"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 5v14M5 12h14"/></svg>${I18N.isEn() ? 'New client' : 'عميل جديد'}</button>` : ''}`;
 }
 
 function clientRow(c) {
@@ -2001,7 +2003,7 @@ function calcHTML() {
       <div class="hero-sub" id="calcSub">—</div>
       <div class="hero-grid">
         <div><dt>المقدم</dt><dd id="calcDown">—</dd></div>
-        <div><dt>إجمالي لحد الاستلام</dt><dd id="calcTotal">—</dd></div>
+        <div><dt>إجمالي المدفوع</dt><dd id="calcTotal">—</dd></div>
       </div>
     </section>
 
@@ -2084,20 +2086,13 @@ function readCalcForm() {
     return c;
 }
 
-/* سنة التسليم اللي في الشاشة هي المصدر — مش التاريخ الافتراضي */
-function calcDeliveryDate(c) {
-    const y = Number(num(c.deliveryYear)) || 0;
-    if (y >= 2024 && y <= 2040) return `${y}-01-01`;
-    return c.deliveryDate;
-}
-
 function updateCalcOut() {
     const c = readCalcForm();
     const p = {
         price: c.price, downMode: c.downMode, down: c.down, years: c.years, freq: c.freq,
         useInterest: c.useInterest, interestPct: c.interestPct, useEsc: c.useEsc, escalationPct: c.escalationPct,
         balloon: c.balloon, maintenancePct: c.maintenancePct, clubFee: c.clubFee, otherFees: c.otherFees,
-        contractDate: c.contractDate, firstDate: c.firstDate, deliveryDate: calcDeliveryDate(c)
+        contractDate: c.contractDate, firstDate: c.firstDate, deliveryDate: c.deliveryDate
     };
     const R = planCalc(p);
     const inst = $('#calcInst');
@@ -2113,27 +2108,18 @@ function updateCalcOut() {
     inst.textContent = money(R.instalment);
     $('#calcSub').textContent = `${c.freq === 'monthly' ? 'شهري' : 'ربع سنوي'} · ${R.n} قسط · آخر قسط ${money(R.lastInstalment)}`;
     $('#calcDown').textContent = money0(R.down);
-    $('#calcTotal').textContent = money(R.paidUntilDelivery);
+    $('#calcTotal').textContent = money(R.totalPaid);
     saveCalcDraft();
-    const freqAr = c.freq === 'monthly' ? 'شهري' : 'ربع سنوي';
     $('#calcRows').innerHTML = [
-        ['سعر الوحدة', money(R.price) + ' ج.م', 'قبل الرسوم'],
-        ['المقدم', money0(R.down) + ' ج.م', `${Math.round(R.downPct * 1000) / 10}% من سعر الوحدة`],
-        ['قيمة القسط', money(R.instalment) + ' ج.م', `${freqAr} · آخر قسط ${money(R.lastInstalment)} ج.م`],
-        ['عدد الأقساط', `${R.n} قسط`, `${R.years} سنة`],
-        ...(R.interestTotal > 0 ? [['المبلغ المقسط', money(R.financed) + ' ج.م', 'سعر الوحدة − المقدم − دفعة التسليم']] : []),
-        ...(R.interestTotal > 0 ? [['إجمالي الفوائد', money(R.interestTotal) + ' ج.م', R.balloon > 0 ? 'إجمالي الأقساط + دفعة التسليم − المبلغ المقسط' : 'إجمالي الأقساط − المبلغ المقسط']] : []),
-        ['إجمالي الأقساط', money(R.totalInstalments) + ' ج.م', R.interestTotal > 0 ? (R.balloon > 0 ? 'المبلغ المقسط + الفوائد − دفعة التسليم' : 'المبلغ المقسط + الفوائد') : `مجموع الـ${R.n} قسط · بدون فوائد`],
-        ['وديعة الصيانة', money(R.maintenance) + ' ج.م', `${Math.round(R.maintenancePct * 10) / 10}% من سعر الوحدة`],
-        ...(R.club > 0 ? [['رسوم النادي', money(R.club) + ' ج.م', '']] : []),
-        ...(R.other > 0 ? [['رسوم أخرى', money(R.other) + ' ج.م', '']] : []),
-        ['إجمالي الرسوم', money(R.fees) + ' ج.م', 'صيانة + نادي + أخرى'],
-        ['إجمالي التعاقد شامل الرسوم', money(R.totalContract) + ' ج.م', 'سعر الوحدة + الرسوم'],
-        ...(R.deliveryDate ? [
-            ['إجمالي المدفوع لحد الاستلام', money(R.paidUntilDelivery) + ' ج.م', `المقدم + الأقساط لحد ${fmtDate(isoDate(R.deliveryDate))} + الصيانة والرسوم`],
-            ['المتبقي بعد الاستلام', money(R.restAfterDelivery) + ' ج.م', 'إجمالي التعاقد − المدفوع لحد الاستلام']
-        ] : [])
-    ].map(([k, v, sub]) => `<div class="row"><span class="lab">${k}${sub ? `<small>${sub}</small>` : ''}</span><span class="val money">${v}</span></div>`).join('');
+        ['المقدم', money0(R.down) + ' ج.م'],
+        ['المبلغ المقسط', money(R.financed) + ' ج.م'],
+        ['عدد الأقساط', String(R.n)],
+        ['إجمالي الأقساط', money(R.totalInstalments) + ' ج.م'],
+        ...(R.interestTotal > 0 ? [['الفايدة والزيادة', money(R.interestTotal) + ' ج.م']] : []),
+        ['إجمالي المدفوع', money(R.totalPaid) + ' ج.م'],
+        ['المدفوع قبل التسليم', `${money(R.paidBeforeDelivery)} ج.م`],
+        ...(R.fees > 0 ? [['الرسوم الإضافية', money(R.fees) + ' ج.م'], ['السعر شامل الرسوم', money(R.effectivePrice) + ' ج.م']] : [])
+    ].map(([k, v]) => `<div class="row"><span class="lab">${k}</span><span class="val money">${v}</span></div>`).join('');
 }
 
 function fillCalcFromUnit(unitId) {
@@ -2160,6 +2146,12 @@ function fillCalcFromUnit(unitId) {
 function settingsHTML() {
     const b = S.meta.lastBackupAt ? fmtDateTime(S.meta.lastBackupAt) : 'لسه مفيش';
     return `
+    <div class="rows">
+      <div class="row"><span class="lab">${I18N.isEn() ? 'This device' : 'الجهاز ده'}</span><span class="val">${esc(S.me || (I18N.isEn() ? 'not set' : 'مش متحدد'))}</span></div>
+      <div class="row"><span class="lab">${I18N.isEn() ? 'Role' : 'الدور'}</span><span class="val">${esc(roleLabel(myRole()))}</span></div>
+      <button class="btn ghost block" style="margin:8px 0 0" data-act="teamSheet">${I18N.isEn() ? 'Team & roles' : 'الفريق والأدوار'}</button>
+    </div>
+    <div class="divider"></div>
     <div class="rows">
       <div class="row"><span class="lab">${I18N.isEn() ? 'Language' : 'اللغة / Language'}</span><span class="val">${I18N.isEn() ? 'English' : 'عربي'}</span></div>
       <button class="btn ghost block" style="margin:8px 0 0" data-act="toggleLang">${I18N.isEn() ? 'عربي' : 'English'}</button>
@@ -2742,10 +2734,17 @@ function onClick(e) {
     const act = e.target.closest('[data-act]');
     if (!act) return;
     const id = act.dataset.id;
+    if (READONLY_ACTS.indexOf(act.dataset.act) > -1 && !canEdit()) {
+        toast(I18N.isEn() ? 'Read only account - no editing' : 'حساب قراءة بس — مفيش تعديل');
+        return;
+    }
     switch (act.dataset.act) {
         case 'closeSheet': closeSheet(); break;
         case 'toggleLang': toggleLang(); break;
         case 'openSettings': openSettings(); break;
+        case 'teamSheet': teamSheet(); break;
+        case 'teamAdd': teamAdd(); break;
+        case 'setMe': setMe(id); break;
         case 'impOpen': impOpen(); break;
         case 'impDo': impDo(); break;
         case 'impSheet': impFromSheet(); break;
@@ -3136,6 +3135,62 @@ async function loadData() {
     ]);
     S.data = { clients, units, activities };
     S.meta.lastBackupAt = await DB.getMeta('lastBackupAt', null);
+    S.team = (await DB.getMeta('team', [])) || [];
+    S.me = (await DB.getMeta('me', '')) || '';
+}
+
+/* ---------- الفريق والأدوار ----------
+   lead: يشوف ويعدّل كل حاجة · seller: يشوف ليدزه هو بس ويعدّل عليهم
+   ops: يشوف الكل للقراءة بس. الأسماء بتيجي كبيانات (اسم + دور + رقم). */
+const ROLES = [
+    { id: 'lead', ar: 'تيم ليدر', en: 'Team lead' },
+    { id: 'seller', ar: 'بياع', en: 'Seller' },
+    { id: 'ops', ar: 'أوبرشنز', en: 'Operations' }
+];
+const roleLabel = (id) => { const r = ROLES.find((x) => x.id === id); return r ? (I18N.isEn() ? r.en : r.ar) : String(id || ''); };
+const meRec = () => S.team.find((m) => m.name === S.me) || null;
+const myRole = () => { const m = meRec(); return m ? m.role : 'lead'; };
+const canEdit = () => myRole() !== 'ops';
+function canSee(c) {
+    if (myRole() !== 'seller') return true;
+    return String(c && c.owner || '') === String(S.me || '');
+}
+const READONLY_ACTS = ['newClient', 'saveClient', 'deleteClient', 'reallyDeleteClient', 'editClient', 'impOpen', 'impDo', 'impSheet', 'newUnit', 'saveUnit', 'deleteUnit', 'openLog', 'saveLog', 'waClient', 'callClient', 'msgClient'];
+
+function teamSheet() {
+    const rows = S.team.length
+        ? S.team.map((m) => `<div class="row"><span class="lab">${esc(m.name)} <small>${esc(m.phone || '')}</small></span><span class="val">${esc(roleLabel(m.role))}${m.name === S.me ? ' · ' + (I18N.isEn() ? 'this device' : 'الجهاز ده') : ''}</span></div>
+            <button class="btn ghost block" style="margin:0 0 6px" data-act="setMe" data-id="${esc(m.name)}">${I18N.isEn() ? 'Use this device as' : 'استخدم الجهاز ده باسم'} ${esc(m.name)}</button>`).join('')
+        : `<p class="hint-line">${I18N.isEn() ? 'No team members yet.' : 'مفيش أعضاء فريق لسه.'}</p>`;
+    openSheet(I18N.isEn() ? 'Team & roles' : 'الفريق والأدوار', `
+      <div class="rows">${rows}</div>
+      <div class="divider"></div>
+      <div class="field"><label class="field-label">${I18N.isEn() ? 'Name' : 'الاسم'}</label><input id="tm_name" /></div>
+      <div class="field"><label class="field-label">${I18N.isEn() ? 'Phone' : 'الموبايل'}</label><input id="tm_phone" inputmode="tel" /></div>
+      <div class="field"><label class="field-label">${I18N.isEn() ? 'Role' : 'الدور'}</label>
+        <span class="input-wrap"><select class="sel" id="tm_role">${ROLES.map((r) => `<option value="${r.id}">${esc(roleLabel(r.id))}</option>`).join('')}</select></span></div>
+      <button class="btn primary block" data-act="teamAdd">${I18N.isEn() ? 'Add member' : 'أضف عضو'}</button>`);
+    sheetReopen(() => teamSheet());
+}
+async function teamAdd() {
+    const name = ($('#tm_name') || {}).value ? $('#tm_name').value.trim() : '';
+    const phone = ($('#tm_phone') || {}).value ? $('#tm_phone').value.trim() : '';
+    const role = ($('#tm_role') || {}).value || 'seller';
+    if (!name) { toast(I18N.isEn() ? 'Name is required' : 'الاسم مطلوب'); return; }
+    if (S.team.some((m) => m.name === name)) { toast(I18N.isEn() ? 'Name already exists' : 'الاسم موجود بالفعل'); return; }
+    S.team.push({ name: name, phone: phone, role: role });
+    await DB.setMeta('team', S.team);
+    if (!S.me) { S.me = name; await DB.setMeta('me', name); }
+    toast(I18N.isEn() ? 'Member added' : 'العضو اتضاف');
+    teamSheet();
+    render();
+}
+async function setMe(name) {
+    S.me = String(name || '');
+    await DB.setMeta('me', S.me);
+    closeSheet();
+    render();
+    toast(I18N.isEn() ? 'This device is now ' + S.me : 'الجهاز ده بقى باسم ' + S.me);
 }
 
 async function init() {
