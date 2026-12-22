@@ -777,6 +777,7 @@ function homeHTML() {
       <div class="stat"><span class="k">وحدات</span><span class="v">${S.data.units.length}</span></div>
       <div class="stat"><span class="k">حجز وقفل</span><span class="v">${reservedCount()}</span></div>
     </div>
+    ${syncStrip()}
 
     ${notifCard()}
 
@@ -867,10 +868,15 @@ function osOptedIn() {
     if (!os) return false;
     try { return os.User.PushSubscription.optedIn === true && !!osSubId(); } catch (e) { return false; }
 }
+const NOTIF_BOOT = Date.now();
 function notifState() {
     if (typeof Notification === 'undefined' || !('serviceWorker' in navigator) || !('PushManager' in window)) return 'unsupported';
     if (Notification.permission === 'denied') return 'denied';
-    if (!osApi()) return 'loading';
+    if (!osApi()) {
+        /* الـSDK ممكن يتأخر أو يتحجب (Brave Shields) — منسيبش الكارت معلّق على «بنجهّز» */
+        if (Date.now() - NOTIF_BOOT < 8000) return 'loading';
+        return isBraveBrowser() ? 'brave' : (Notification.permission === 'granted' ? 'grantedNoSub' : 'off');
+    }
     if (osOptedIn()) return 'on';
     if (isBraveBrowser()) return 'brave';
     if (Notification.permission === 'granted') return 'grantedNoSub';
@@ -936,6 +942,7 @@ function notifWatch() {
     try {
         if (window.OneSignal && window.OneSignal.User) hook(window.OneSignal);
         else if (window.OneSignalDeferred) window.OneSignalDeferred.push(hook);
+        setTimeout(() => { try { render(); } catch (e) {} }, 8500);
     } catch (e) {}
 }
 
@@ -2659,10 +2666,14 @@ async function syncNow(opts) {
         CSYNC.lastErr = '';
         CSYNC.pushed = pushed;
         CSYNC.pulled = pulled;
+        gwSet('crm.syncAt', String(CSYNC.lastAt));
+        gwSet('crm.syncErr', '');
+        gwSet('crm.srvCount', String(Number(j2.count || 0)));
         if ((pulled || teamMerged || conflictsFound) && !opts?.quiet) { afterChange(); render(); }
         return { ok: true, pushed: pushed, pulled: pulled, conflicts: conflictsFound, teamUp: teamPushed, teamDown: teamMerged };
     } catch (e) {
         CSYNC.lastErr = (e && e.message) || 'sync_failed';
+        try { gwSet('crm.syncErr', CSYNC.lastErr); } catch (e2) {}
         return { ok: false, error: CSYNC.lastErr };
     } finally { CSYNC.busy = false; }
 }
@@ -2728,6 +2739,7 @@ function settingsHTML() {
       <div class="row"><span class="lab">${I18N.isEn() ? 'Last sync' : 'آخر مزامنة'}</span><span class="val">${CSYNC.lastAt ? fmtDateTime(CSYNC.lastAt) : (I18N.isEn() ? 'never' : 'لسه')}</span></div>
       ${CSYNC.lastErr ? `<div class="row"><span class="lab">${I18N.isEn() ? 'Last error' : 'آخر خطأ'}</span><span class="val">${esc(CSYNC.lastErr)}</span></div>` : ''}
       <button class="btn ghost block" style="margin:8px 0 0" data-act="syncNow2">${I18N.isEn() ? 'Sync now' : 'زامن دلوقتي'}</button>
+      ${syncStrip()}
     </div>
     <div class="divider"></div>
     <div class="divider"></div>
@@ -3168,6 +3180,34 @@ async function forceNewClient() {
 function afterChange() {
     DB.scheduleSnapshot(S.data);
     SYNC.scheduleSync(() => runSync({ auto: true }));
+    schedulePush();
+}
+
+/* أي تغيير محلي يترفع للسيرفر فورًا (مش كل دقيقتين) — عشان لو قفل التطبيق مفيش شغل يضيع */
+let pushTimer = null;
+function schedulePush() {
+    try { clearTimeout(pushTimer); } catch (e) {}
+    pushTimer = setTimeout(() => {
+        syncNow({ quiet: true }).then((r) => {
+            try {
+                if (r && r.ok && (r.pushed || r.pulled)) render();
+            } catch (e) {}
+        }).catch(() => {});
+    }, 1200);
+}
+
+/* سطر حالة التخزين: بيقول بصراحة إذا الشغل على الجهاز بس */
+function syncStrip() {
+    const gw = gwGet('crm.gateway');
+    const at = Number(gwGet('crm.syncAt') || 0);
+    const err = gwGet('crm.syncErr') || '';
+    const srv = Number(gwGet('crm.srvCount') || 0);
+    const n = S.data.clients.length;
+    const fix = `<b data-act="syncNow2" style="text-decoration:underline;cursor:pointer">زامن دلوقتي</b>`;
+    if (!gw) return `<div class="warn-box" style="margin:10px 0 0">البوابة مش متظبطة على الجهاز ده — اللي بتكتبه هنا محفوظ في المتصفح ده بس. ظبّطها من الإعدادات، أو اعمل تصدير.</div>`;
+    if (err) return `<div class="warn-box" style="margin:10px 0 0">آخر مزامنة فشلت (${esc(err)}) — بياناتك على الجهاز ده. ${fix}</div>`;
+    if (n > 0 && !at) return `<div class="warn-box" style="margin:10px 0 0">${n} عميل على الجهاز ده ولسه ما اترفعوش للسيرفر. ${fix}</div>`;
+    return `<p class="hint-line" style="margin:8px 2px 0">محفوظ على السيرفر · ${srv} عميل · آخر مزامنة ${at ? esc(fmtDateTime(at)) : 'لسه'}</p>`;
 }
 
 const countOf = (d) => ({
@@ -3917,6 +3957,9 @@ async function init() {
     if (draft && typeof draft === 'object') S.calc = Object.assign(S.calc, draft);
     render();
     notifWatch();
+    /* لو التطبيق اتقفل أو المتصفح راح للخلفية: ارفع أي شغل لسه محلي */
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { try { syncNow({ quiet: true }); } catch (e) {} } });
+    window.addEventListener('pagehide', () => { try { syncNow({ quiet: true }); } catch (e) {} });
     document.addEventListener('click', onClick);
     document.addEventListener('input', onInput);
     document.addEventListener('change', onChange);
