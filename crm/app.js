@@ -2731,8 +2731,10 @@ function gwBlockHTML() {
       <div class="row"><span class="lab">${I18N.isEn() ? 'Google Sheet gateway' : 'بوابة Google Sheet'}</span><span class="val">${on ? (I18N.isEn() ? 'connected' : 'مربوطة') : (I18N.isEn() ? 'not set' : 'مش متظبطة')}</span></div>
     </div>
     <div class="field"><label class="field-label">${I18N.isEn() ? 'Gateway URL' : 'لينك البوابة'}</label><span class="input-wrap"><input class="num" id="gw_url" type="url" dir="ltr" value="${esc(url)}" placeholder="https://script.google.com/macros/s/.../exec"></span></div>
-    <div class="field"><label class="field-label">${I18N.isEn() ? 'Key' : 'المفتاح'}</label><span class="input-wrap"><input class="num" id="gw_key" dir="ltr" value="${esc(key)}" placeholder="••••"></span></div>
+    <div class="row"><span class="lab">${I18N.isEn() ? 'Key' : 'المفتاح'}</span><span class="val" dir="ltr">${key ? esc(key.slice(0, 4) + '…' + key.slice(-5)) : (I18N.isEn() ? 'not set' : 'مش متظبط')}</span></div>
+    <div class="field"><label class="field-label">${I18N.isEn() ? 'Key (hidden)' : 'المفتاح (مخفي)'}</label><span class="input-wrap"><input class="num" id="gw_key" type="password" dir="ltr" value="${esc(key)}" placeholder="••••" autocomplete="off"></span></div>
     <div style="display:flex;gap:8px">
+      <button class="btn ghost" data-act="toggleKey">${I18N.isEn() ? 'Show key' : 'إظهار المفتاح'}</button>
       <button class="btn ghost" data-act="saveGw">${I18N.isEn() ? 'Save' : 'احفظ'}</button>
       <button class="btn ghost" data-act="testGw">${I18N.isEn() ? 'Test' : 'اختبر'}</button>
     </div>
@@ -3385,6 +3387,16 @@ function onClick(e) {
         case 'toggleLang': toggleLang(); break;
         case 'openSettings': openSettings(); break;
         case 'enableNotif': enableNotifications_(); break;
+        case 'toggleKey': {
+            const inp = $('#gw_key');
+            if (inp) {
+                const show = inp.type === 'password';
+                inp.type = show ? 'text' : 'password';
+                const btn = e.target && e.target.closest ? e.target.closest('[data-act="toggleKey"]') : null;
+                if (btn) btn.textContent = show ? (I18N.isEn() ? 'Hide key' : 'إخفاء المفتاح') : (I18N.isEn() ? 'Show key' : 'إظهار المفتاح');
+            }
+            break;
+        }
         case 'teamSheet': teamSheet(); break;
         case 'saveGw': saveGw(); break;
         case 'testGw': testGw(); break;
