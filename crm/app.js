@@ -5,7 +5,7 @@
 import * as DB from './db.js';
 import { planCalc, num, isoDate } from '../calc-engine.js';
 import * as SYNC from './sync.js';
-import * as I18N from './i18n.js?v=r941391';
+import * as I18N from './i18n.js?v=r950123';
 import {
     AREAS, TYPES, STAGES, UNIT_STATUS, PURPOSES, PAY_METHODS, TOUCH_TYPES,
     typeLabel, stageLabel, parseQuery, chipsFor, filterUnits, norm,
@@ -2146,6 +2146,77 @@ function fillCalcFromUnit(unitId) {
 }
 
 /* ---------- settings, export, import, backup ---------- */
+/* ---------- المزامنة: الشيت مخزن، الجهاز كاش ---------- */
+const CSYNC = { busy: false, lastAt: 0, lastErr: '', pushed: 0, pulled: 0 };
+function clientToRow(c) {
+    return {
+        id: c.id || '', name: c.name || '', phone: c.phone || '', project: c.project || '',
+        unit: c.unitName || '', price: c.price || '', source: c.source || '', owner: c.owner || '',
+        stage: c.stage || '', 'follow up': c.nextFollowUp || '', notes: c.notes || '',
+        updatedAt: String(c.updatedAt || 0), deleted: c.deletedAt ? '1' : ''
+    };
+}
+function rowToClient(r) {
+    return {
+        id: String(r.id || ''), name: String(r.name || ''), phone: String(r.phone || ''),
+        project: String(r.project || ''), unitName: String(r.unit || ''), price: String(r.price || ''),
+        source: String(r.source || ''), owner: String(r.owner || ''), stage: String(r.stage || 'new'),
+        nextFollowUp: String(r['follow up'] || ''), notes: String(r.notes || ''),
+        updatedAt: Number(r.updatedAt || 0), areas: [], types: [], interests: [],
+        archivedAt: String(r.deleted || '') === '1' ? Date.now() : null
+    };
+}
+async function syncNow(opts) {
+    const gw = gwGet('crm.gateway');
+    const key = gwGet('crm.gateway.key');
+    if (!gw || !key) return { skipped: 'not_configured' };
+    if (CSYNC.busy) return { skipped: 'busy' };
+    CSYNC.busy = true;
+    let pushed = 0, pulled = 0;
+    try {
+        const dirty = S.data.clients.filter((c) => !c.syncedAt || Number(c.updatedAt || 0) > Number(c.syncedAt || 0));
+        if (dirty.length) {
+            const rows = dirty.map(clientToRow);
+            const r = await fetch(gw + '?action=push&key=' + encodeURIComponent(key) + '&rows=' + encodeURIComponent(JSON.stringify(rows)), { cache: 'no-store' });
+            const j = await r.json();
+            if (!j || !j.ok) throw new Error((j && j.error) || 'push_failed');
+            const now = Date.now();
+            for (const c of dirty) { c.syncedAt = now; await DB.put('clients', c); }
+            pushed = dirty.length;
+        }
+        const r2 = await fetch(gw + '?action=pull&key=' + encodeURIComponent(key), { cache: 'no-store' });
+        const j2 = await r2.json();
+        if (!j2 || !j2.ok) throw new Error((j2 && j2.error) || 'pull_failed');
+        for (const row of (j2.rows || [])) {
+            const remote = rowToClient(row);
+            if (!remote.id) continue;
+            const local = S.data.clients.find((c) => c.id === remote.id);
+            if (!local) { await DB.put('clients', remote); S.data.clients.push(remote); pulled++; }
+            else if (Number(remote.updatedAt) > Number(local.updatedAt || 0)) {
+                Object.assign(local, remote, { syncedAt: Date.now() });
+                await DB.put('clients', local);
+                pulled++;
+            }
+        }
+        CSYNC.lastAt = Date.now();
+        CSYNC.lastErr = '';
+        CSYNC.pushed = pushed;
+        CSYNC.pulled = pulled;
+        if (pulled && !opts?.quiet) { afterChange(); render(); }
+        return { ok: true, pushed: pushed, pulled: pulled };
+    } catch (e) {
+        CSYNC.lastErr = (e && e.message) || 'sync_failed';
+        return { ok: false, error: CSYNC.lastErr };
+    } finally { CSYNC.busy = false; }
+}
+async function syncNowBtn() {
+    const r = await syncNow({});
+    if (r.skipped === 'not_configured') { toast(I18N.isEn() ? 'Gateway not set up' : 'البوابة مش متظبطة'); return; }
+    if (r.ok) toast((I18N.isEn() ? 'Synced: ' : 'اتزامن: ') + (I18N.isEn() ? r.pushed + ' up, ' + r.pulled + ' down' : r.pushed + ' طالع، ' + r.pulled + ' نازل'));
+    else toast((I18N.isEn() ? 'Sync failed: ' : 'المزامنة فشلت: ') + r.error);
+    openSettings();
+}
+
 function gwGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
 function gwSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 function gwBlockHTML() {
@@ -2189,6 +2260,12 @@ function settingsHTML() {
     const b = S.meta.lastBackupAt ? fmtDateTime(S.meta.lastBackupAt) : 'لسه مفيش';
     return `
     ${gwBlockHTML()}
+    <div class="rows">
+      <div class="row"><span class="lab">${I18N.isEn() ? 'Last sync' : 'آخر مزامنة'}</span><span class="val">${CSYNC.lastAt ? fmtDateTime(CSYNC.lastAt) : (I18N.isEn() ? 'never' : 'لسه')}</span></div>
+      ${CSYNC.lastErr ? `<div class="row"><span class="lab">${I18N.isEn() ? 'Last error' : 'آخر خطأ'}</span><span class="val">${esc(CSYNC.lastErr)}</span></div>` : ''}
+      <button class="btn ghost block" style="margin:8px 0 0" data-act="syncNow2">${I18N.isEn() ? 'Sync now' : 'زامن دلوقتي'}</button>
+    </div>
+    <div class="divider"></div>
     <div class="divider"></div>
     <div class="rows">
       <div class="row"><span class="lab">${I18N.isEn() ? 'This device' : 'الجهاز ده'}</span><span class="val">${esc(S.me || (I18N.isEn() ? 'not set' : 'مش متحدد'))}</span></div>
@@ -2792,6 +2869,7 @@ function onClick(e) {
         case 'teamSheet': teamSheet(); break;
         case 'saveGw': saveGw(); break;
         case 'testGw': testGw(); break;
+        case 'syncNow2': syncNowBtn(); break;
         case 'teamAdd': teamAdd(); break;
         case 'setMe': setMe(id); break;
         case 'impOpen': impOpen(); break;
@@ -3290,8 +3368,16 @@ async function init() {
     document.addEventListener('click', onClick);
     document.addEventListener('input', onInput);
     document.addEventListener('change', onChange);
+    // المزامنة: أول ما يفتح، وكل دقيقتين، وأول ما النت يرجع
+    const autoSync = () => {
+        if (!gwGet('crm.gateway') || !gwGet('crm.gateway.key')) return;
+        syncNow({ quiet: true }).then((r) => { if (r && r.pulled) render(); }).catch(() => {});
+    };
+    setTimeout(autoSync, 2500);
+    setInterval(autoSync, 120000);
+    window.addEventListener('online', autoSync);
     // expose a tiny read-only hook for the automated checks
-    window.__crm = { state: S, DB, sync: SYNC };
+    window.__crm = { state: S, DB, sync: SYNC, csync: CSYNC, syncNow: syncNow };
 }
 
 /* the service worker must be registered even if the app boots after the load event */
