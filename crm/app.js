@@ -778,6 +778,12 @@ function homeHTML() {
       <div class="stat"><span class="k">حجز وقفل</span><span class="v">${reservedCount()}</span></div>
     </div>
 
+    ${notifGranted() ? '' : `<section class="card" style="border-color:#6b5327">
+      <div class="card-head"><h2 class="card-title">فعّل الإشعارات</h2><span class="card-hint">عشان المتابعات توصلك</span></div>
+      <p class="hint-line">${notifLine()}</p>
+      <button class="btn primary block" style="margin:8px 0 0" data-act="enableNotif">فعّل الإشعارات</button>
+    </section>`}
+
     <div class="search">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
       <input id="homeSearch" type="search" placeholder="دوّر باسم عميل أو موبايل" value="${esc(S.ui.q)}" autocomplete="off" />
