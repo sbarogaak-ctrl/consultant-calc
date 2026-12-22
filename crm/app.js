@@ -5,7 +5,7 @@
 import * as DB from './db.js';
 import { planCalc, num, isoDate } from '../calc-engine.js';
 import * as SYNC from './sync.js';
-import * as I18N from './i18n.js?v=897397';
+import * as I18N from './i18n.js?v=897738';
 import {
     AREAS, TYPES, STAGES, UNIT_STATUS, PURPOSES, PAY_METHODS, TOUCH_TYPES,
     typeLabel, stageLabel, parseQuery, chipsFor, filterUnits, norm,
@@ -888,7 +888,7 @@ function todayHTML() {
 function hubCards() {
     return `
     <section class="card">
-      <div class="card-head"><h2 class="card-title">أدوات</h2><span class="card-hint">زي ما هي</span></div>
+      <div class="card-head"><h2 class="card-title">أدوات</h2></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn ghost" data-nav="units">الوحدات</button>
         <button class="btn ghost" data-nav="match">المطابقة</button>
@@ -919,17 +919,21 @@ function teamHTML() {
 function reportsHTML() {
     const all = activeClients();
     const acts = S.data.activities || [];
-    const since = addDays(todayISO(), -30);
-    const last30 = acts.filter((a) => isoOf(a.ts) >= since).length;
+    const range = Number(S.ui.repRange || 30);
+    const since = addDays(todayISO(), -range);
+    const inRange = acts.filter((a) => isoOf(a.ts) >= since).length;
     const withFollow = all.filter((c) => c.nextFollowUp).length;
     return `
     <div class="screen-head">
       <h1 class="screen-title">تقارير</h1>
       <p class="screen-sub">أرقام الشغل الحالية</p>
     </div>
+    <div class="filters">
+      ${[7, 30, 90].map((d) => `<button class="f" data-reprange="${d}" aria-pressed="${range === d}">${d} يوم</button>`).join('')}
+    </div>
     <div class="stats">
       <div class="stat"><span class="k">عملاء</span><span class="v">${all.length}</span></div>
-      <div class="stat gold"><span class="k">أنشطة ٣٠ يوم</span><span class="v">${last30}</span></div>
+      <div class="stat gold"><span class="k">أنشطة ${range} يوم</span><span class="v">${inRange}</span></div>
       <div class="stat"><span class="k">عندهم متابعة</span><span class="v">${withFollow}</span></div>
       <div class="stat"><span class="k">محجوز ومباع</span><span class="v">${reservedCount()}</span></div>
     </div>
@@ -2654,6 +2658,9 @@ function onClick(e) {
 
     const uarea = e.target.closest('[data-uarea]');
     if (uarea) { S.ui.uArea = uarea.dataset.uarea; render(); return; }
+
+    const reprange = e.target.closest('[data-reprange]');
+    if (reprange) { S.ui.repRange = Number(reprange.dataset.reprange); render(); return; }
 
     const mm = e.target.closest('[data-match]');
     if (mm) { S.ui.matchMode = mm.dataset.match; render(); return; }
