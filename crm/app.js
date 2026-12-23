@@ -5,7 +5,7 @@
 import * as DB from './db.js';
 import { planCalc, num, isoDate } from '../calc-engine.js';
 import * as SYNC from './sync.js';
-import * as I18N from './i18n.js?v=r950347';
+import * as I18N from './i18n.js?v=r192167';
 import {
     AREAS, TYPES, STAGES, UNIT_STATUS, PURPOSES, PAY_METHODS, TOUCH_TYPES,
     typeLabel, stageLabel, parseQuery, chipsFor, filterUnits, norm,
@@ -1158,7 +1158,10 @@ function reportsHTML() {
     const uStat = S.ui.repUnitStatus || 'all';
     const uSort = S.ui.repUnitSort || 'price-asc';
     const m2Of = (u) => (Number(u.space) > 0 && Number(u.price) > 0 ? Math.round(Number(u.price) / Number(u.space)) : 0);
-    const unitsShown = (S.data.units || [])
+    /* نفس منطق تبويب الوحدات: المعروض بس (بدون صفوف ناقصة السعر أو المنطقة)،
+       عشان أرقام التقارير تطابق أرقام الرئيسية والوحدات */
+    const unitsVisibleAll = (S.data.units || []).filter(unitVisible);
+    const unitsShown = unitsVisibleAll
         .filter((u) => uStat === 'all' || u.status === uStat)
         .slice()
         .sort((a, b) => {
@@ -1186,7 +1189,7 @@ function reportsHTML() {
       ${STAGES.map((s) => `<div class="row"><span class="lab">${esc(s.label)}</span><span class="val">${all.filter((c) => (c.stage || 'new') === s.id).length}</span></div>`).join('')}
     </section>
     <section class="card">
-      <div class="card-head"><h2 class="card-title">مخزون الوحدات</h2><span class="card-hint">${unitsShown.length} من ${(S.data.units || []).length}</span></div>
+      <div class="card-head"><h2 class="card-title">مخزون الوحدات</h2><span class="card-hint">${unitsShown.length} ${I18N.isEn() ? 'of' : 'من'} ${(S.data.units || []).length}</span></div>
       <div class="filters">
         <button class="f" data-repustatus="all" aria-pressed="${uStat === 'all'}">الكل</button>
         ${UNIT_STATUS.map((s) => `<button class="f" data-repustatus="${s}" aria-pressed="${uStat === s}">${s}</button>`).join('')}
