@@ -955,20 +955,12 @@ async function testNotifPush_() {
         });
         const r = await fetch(gw + '?' + p.toString(), { cache: 'no-store' });
         const j = await r.json();
-        let recipients = null, nid = '', errs = '';
-        try {
-            const inner = JSON.parse(j.resp || '{}');
-            recipients = (typeof inner.recipients === 'number' ? inner.recipients : null);
-            nid = String(inner.id || '');
-            errs = Array.isArray(inner.errors) ? inner.errors.join(' · ') : String(inner.errors || '');
-        } catch (e) { errs = ''; }
-        /* البوابة بترجع ok حتى لو OneSignal مردّتش على جهاز — المعيار هو وجود id */
-        const sent = !!(j && j.ok) && !!nid;
-        const err = sent ? '' : (errs || String((j && j.error) || 'مفيش جهاز متسجل بالاسم ده'));
-        save({ at: Date.now(), ok: sent, recipients: recipients, nid: nid, err: err });
+        let recipients = null, nid = '';
+        try { const inner = JSON.parse(j.resp || '{}'); recipients = (typeof inner.recipients === 'number' ? inner.recipients : null); nid = String(inner.id || ''); } catch (e) {}
+        const ok = !!(j && j.ok);
+        save({ at: Date.now(), ok: ok, recipients: recipients, nid: nid, err: ok ? '' : String((j && j.error) || ('HTTP ' + (j && j.status))) });
         render();
-        try { openSettings(); } catch (e) {}
-        toast(sent ? 'اتبعت — قوللي لو ظهرت على جهازك' : 'مش اتبعت: ' + err);
+        toast(ok ? 'اتبعت — قوللي لو ظهرت على جهازك' : 'فشل الإرسال: ' + String((j && j.error) || ''));
     } catch (e) {
         save({ at: Date.now(), ok: false, err: String((e && e.message) || 'network') });
         render();
@@ -984,7 +976,7 @@ function testPushHTML() {
     else if (t && t.ok) {
         const n = (typeof t.recipients === 'number' ? t.recipients : null);
         line = 'اتبعت · OneSignal قبلها' + (n === null ? '' : ' لـ ' + n + ' جهاز') + ' · ' + fmtDateTime(t.at);
-    } else if (t && t.ok === false) line = 'مش اتبعت: ' + (t.err || 'خطأ') + ' · ' + fmtDateTime(t.at);
+    } else if (t && t.ok === false) line = 'فشل: ' + (t.err || 'خطأ') + ' · ' + fmtDateTime(t.at);
     return `<button class="btn ghost block" style="margin:8px 0 0" data-act="testPush">اختبار الإشعارات</button>
       <p class="hint-line">بيبعت إشعار تجريبي للجهاز ده. «اتبعت» معناها إن OneSignal قبلت الطلب — مش إن الإشعار ظهر على الشاشة.</p>
       <div class="row"><span class="lab">آخر اختبار</span><span class="val">${esc(line)}</span></div>`;
@@ -2690,8 +2682,10 @@ async function syncNow(opts) {
     try {
         /* 1) الشيت الأول: نسحب ونعمل دمج على مستوى الخانة قبل أي رفع */
         const r2 = await fetch(gw + '?action=pull&key=' + encodeURIComponent(key), { cache: 'no-store' });
-        const j2 = await r2.json();
-        if (!j2 || !j2.ok) throw new Error((j2 && j2.error) || 'pull_failed');
+        const raw2 = await r2.text();
+        let j2 = null;
+        try { j2 = JSON.parse(raw2); } catch (e) { throw new Error('pull: HTTP ' + r2.status + ' — رد غير متوقع: ' + raw2.slice(0, 120)); }
+        if (!j2 || !j2.ok) throw new Error('pull: HTTP ' + r2.status + ' — ' + ((j2 && (j2.error || j2.message)) || raw2.slice(0, 120)));
         for (const row of (j2.rows || [])) {
             const remote = rowToClient(row);
             if (!remote.id) continue;
@@ -2749,8 +2743,10 @@ async function syncNow(opts) {
             const payload = { action: 'push', key: key, rows: rows };
             if (teamDirty && S.team.length) payload.team = S.team.map((m) => ({ name: m.name || '', phone: m.phone || '', role: m.role || 'seller', updatedAt: String(m.updatedAt || Date.now()), deleted: m.deleted ? '1' : '' }));
             const r = await fetch(gw, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload), cache: 'no-store' });
-            const j = await r.json();
-            if (!j || !j.ok) throw new Error((j && j.error) || 'push_failed');
+            const raw = await r.text();
+            let j = null;
+            try { j = JSON.parse(raw); } catch (e) { throw new Error('push: HTTP ' + r.status + ' — رد غير متوقع: ' + raw.slice(0, 120)); }
+            if (!j || !j.ok) throw new Error('push: HTTP ' + r.status + ' — ' + ((j && (j.error || j.message)) || raw.slice(0, 120)));
             const now = Date.now();
             for (const c of dirty) { c.syncedAt = now; await DB.put('clients', c); }
             pushed = dirty.length;
@@ -2766,17 +2762,20 @@ async function syncNow(opts) {
         if ((pulled || teamMerged || conflictsFound) && !opts?.quiet) { afterChange(); render(); }
         return { ok: true, pushed: pushed, pulled: pulled, conflicts: conflictsFound, teamUp: teamPushed, teamDown: teamMerged };
     } catch (e) {
-        CSYNC.lastErr = (e && e.message) || 'sync_failed';
+        CSYNC.lastErr = (e && (e.message || e.name)) || 'sync_failed';
         try { gwSet('crm.syncErr', CSYNC.lastErr); } catch (e2) {}
         return { ok: false, error: CSYNC.lastErr };
     } finally { CSYNC.busy = false; }
 }
 
 async function syncNowBtn() {
-    const r = await syncNow({});
-    if (r.skipped === 'not_configured') { toast(I18N.isEn() ? 'Gateway not set up' : 'البوابة مش متظبطة'); return; }
+    let r = await syncNow({});
+    if (r.skipped === 'busy') { await new Promise((x) => setTimeout(x, 1500)); r = await syncNow({}); }
+    if (r.skipped === 'not_configured') { toast(I18N.isEn() ? 'Gateway not set up' : 'البوابة مش متظبطة'); openSettings(); return; }
+    if (r.skipped === 'busy') { toast(I18N.isEn() ? 'Sync already running - try again in a second' : 'المزامنة شغالة بالفعل — استنى ثانية وجرب'); openSettings(); return; }
     if (r.ok) toast((I18N.isEn() ? 'Synced: ' : 'اتزامن: ') + (I18N.isEn() ? r.pushed + ' up, ' + r.pulled + ' down' : r.pushed + ' طالع، ' + r.pulled + ' نازل'));
-    else toast((I18N.isEn() ? 'Sync failed: ' : 'المزامنة فشلت: ') + r.error);
+    else toast((I18N.isEn() ? 'Sync failed: ' : 'المزامنة فشلت: ') + (r.error || 'خطأ غير معروف'));
+    render();
     openSettings();
 }
 
@@ -2807,6 +2806,8 @@ async function saveGw() {
     gwSet('crm.gateway.key', k);
     toast(I18N.isEn() ? 'Saved on this device' : 'اتحفظ على الجهاز');
     openSettings();
+    /* أول ما البوابة تتظبط: اسحب فورًا بدل ما نستنى المؤقت */
+    if (u && k) syncNow({ quiet: true }).then(() => { try { render(); openSettings(); } catch (e) {} }).catch(() => {});
 }
 async function testGw() {
     const u = gwGet('crm.gateway');
