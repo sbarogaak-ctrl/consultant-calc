@@ -1,6 +1,6 @@
 /* المستشار CRM — service worker (scope: /crm/) */
 importScripts('https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js');
-const CACHE = 'crm-v1-41';
+const CACHE = 'crm-v1-42';
 
 /* the shared calculation engine lives one level up, at the repo root,
    so the calculator and the CRM import the exact same file */
