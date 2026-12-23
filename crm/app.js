@@ -2672,6 +2672,32 @@ function conflictSheet() {
     sheetReopen(() => conflictSheet());
 }
 
+/* الوحدات: تحويل بين صف الشيت والشكل اللي التطبيق بيستخدمه */
+function unitToRow_(u) {
+    return {
+        id: u.id || '', project: u.project || '', developer: u.developer || '', area: u.area || '',
+        type: u.type || '', space: u.space === '' || u.space == null ? '' : u.space,
+        price: u.price === '' || u.price == null ? '' : u.price,
+        overPrice: u.overPrice === '' || u.overPrice == null ? '' : u.overPrice,
+        down: u.down === '' || u.down == null ? '' : u.down,
+        years: u.years === '' || u.years == null ? '' : u.years,
+        deliveryYear: u.deliveryYear === '' || u.deliveryYear == null ? '' : u.deliveryYear,
+        status: u.status || 'متاح', notes: u.notes || '',
+        updatedAt: String(u.updatedAt || 0), deleted: u.deletedAt ? '1' : ''
+    };
+}
+function unitFromRow_(r) {
+    const n = (v) => (v === '' || v == null ? '' : Number(v));
+    return {
+        id: String(r.id || ''), project: String(r.project || ''), developer: String(r.developer || ''),
+        area: String(r.area || ''), type: String(r.type || ''),
+        space: n(r.space), price: n(r.price), overPrice: n(r.overPrice),
+        down: n(r.down), years: n(r.years), deliveryYear: n(r.deliveryYear),
+        status: String(r.status || 'متاح'), notes: String(r.notes || ''),
+        createdAt: Number(r.updatedAt || Date.now()), updatedAt: Number(r.updatedAt || 0)
+    };
+}
+
 async function syncNow(opts) {
     const gw = gwGet('crm.gateway');
     const key = gwGet('crm.gateway.key');
@@ -2734,6 +2760,31 @@ async function syncNow(opts) {
             }
             if (teamMerged) await DB.setMeta('team', S.team);
         }
+        /* 1.5) الوحدات: سحب ودمج بالـid، الأحدث يكسب */
+        let uPulled = 0, uPushed = 0;
+        try {
+            const ru = await fetch(gw + '?action=units.pull&key=' + encodeURIComponent(key), { cache: 'no-store' });
+            const ju = await ru.json();
+            if (ju && ju.ok) {
+                const idx = {};
+                S.data.units.forEach((u, i) => { idx[u.id] = i; });
+                for (const row of (ju.rows || [])) {
+                    const rid = String(row.id || '');
+                    if (!rid) continue;
+                    const rUp = Number(row.updatedAt || 0);
+                    const li = idx[rid];
+                    if (li == null) {
+                        const u = unitFromRow_(row); u.syncedAt = Date.now();
+                        await DB.put('units', u); S.data.units.push(u); idx[rid] = S.data.units.length - 1; uPulled++;
+                    } else if (rUp > Number(S.data.units[li].updatedAt || 0)) {
+                        const keepCreated = S.data.units[li].createdAt;
+                        const u = unitFromRow_(row); u.createdAt = keepCreated || u.createdAt; u.syncedAt = Date.now();
+                        S.data.units[li] = u; await DB.put('units', u); uPulled++;
+                    }
+                }
+            }
+        } catch (e) {}
+
         /* 2) بعد الدمج: نرفع اللي لسه محلي */
         const dirty = S.data.clients.filter((c) => !c.syncedAt || Number(c.updatedAt || 0) > Number(c.syncedAt || 0));
         const tKey = teamKey();
@@ -2752,6 +2803,18 @@ async function syncNow(opts) {
             pushed = dirty.length;
             if (teamDirty) { await DB.setMeta('teamSyncedKey', tKey); teamPushed = payload.team ? payload.team.length : 0; }
         }
+        const uDirty = S.data.units.filter((u) => !u.syncedAt || Number(u.updatedAt || 0) > Number(u.syncedAt || 0)).slice(0, 300);
+        if (uDirty.length) {
+            try {
+                const rU = await fetch(gw, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'units.push', key: key, rows: uDirty.map(unitToRow_) }), cache: 'no-store' });
+                const jU = await rU.json();
+                if (jU && jU.ok) {
+                    const nowU = Date.now();
+                    for (const u of uDirty) { u.syncedAt = nowU; await DB.put('units', u); }
+                    uPushed = uDirty.length;
+                }
+            } catch (e) {}
+        }
         CSYNC.lastAt = Date.now();
         CSYNC.lastErr = '';
         CSYNC.pushed = pushed;
@@ -2760,7 +2823,7 @@ async function syncNow(opts) {
         gwSet('crm.syncErr', '');
         gwSet('crm.srvCount', String(Number(j2.count || 0)));
         if ((pulled || teamMerged || conflictsFound) && !opts?.quiet) { afterChange(); render(); }
-        return { ok: true, pushed: pushed, pulled: pulled, conflicts: conflictsFound, teamUp: teamPushed, teamDown: teamMerged };
+        return { ok: true, pushed: pushed, pulled: pulled, conflicts: conflictsFound, teamUp: teamPushed, teamDown: teamMerged, unitsUp: uPushed, unitsDown: uPulled };
     } catch (e) {
         CSYNC.lastErr = (e && (e.message || e.name)) || 'sync_failed';
         try { gwSet('crm.syncErr', CSYNC.lastErr); } catch (e2) {}
