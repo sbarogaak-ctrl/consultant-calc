@@ -3294,7 +3294,7 @@ function syncStrip() {
     const pending = S.data.clients.filter((c) => !c.syncedAt || Number(c.updatedAt || 0) > Number(c.syncedAt || 0)).length;
     if (pending) return `<div class="warn-box" style="margin:10px 0 0">${pending} تغيير على الجهاز ده لسه ما اترفعش للسيرفر. ${fix}</div>`;
     if (!at) return `<div class="warn-box" style="margin:10px 0 0">لسه ما اتزامنش من الجهاز ده. ${fix}</div>`;
-    return `<p class="hint-line" style="margin:8px 2px 0">محفوظ على السيرفر · ${srv} عميل · آخر مزامنة ${at ? esc(fmtDateTime(at)) : 'لسه'}</p>`;
+    return `<p class="hint-line" style="margin:8px 2px 0">محفوظ على السيرفر · ${n} عميل · آخر مزامنة ${at ? esc(fmtDateTime(at)) : 'لسه'}</p>`;
 }
 
 const countOf = (d) => ({
