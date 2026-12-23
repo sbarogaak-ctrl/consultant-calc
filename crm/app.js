@@ -2074,7 +2074,9 @@ function unitVisible(u) {
     if (/Sheet1|conflict/i.test(name)) return false;
     if (!(price > 0)) return false;
     if (price < 100000) return false;
-    if (space > 0 && price / space < 10000) return false;
+    /* المساحة جزء من شرط الوضوح: وحدة من غير م² متتعرضش (الصف بيفضل في الشيت) */
+    if (!(space > 0)) return false;
+    if (price / space < 10000) return false;
     return true;
 }
 
