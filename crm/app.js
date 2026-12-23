@@ -777,6 +777,7 @@ function homeHTML() {
       <div class="stat"><span class="k">وحدات</span><span class="v">${S.data.units.length}</span></div>
       <div class="stat"><span class="k">حجز وقفل</span><span class="v">${reservedCount()}</span></div>
     </div>
+    ${syncStrip()}
 
     ${notifCard()}
 
@@ -932,6 +933,53 @@ function notifDiagHTML() {
       <div class="row"><span class="lab">Service Worker</span><span class="val">${yn(d.sw)}</span></div>
       <div class="row"><span class="lab">PushManager</span><span class="val">${yn(d.push)}</span></div>
     </div>`;
+}
+
+/* إشعار تجريبي: يبعت من البوابة للجهاز ده ويوري النتيجة بصراحة */
+async function testNotifPush_() {
+    const gw = gwGet('crm.gateway'), key = gwGet('crm.gateway.key');
+    const save = (o) => { try { gwSet('crm.testPush', JSON.stringify(o)); } catch (e) {} };
+    if (!gw || !key) { save({ at: Date.now(), ok: false, err: 'البوابة مش متظبطة على الجهاز ده' }); render(); toast('البوابة مش متظبطة على الجهاز ده'); return; }
+    if (!osOptedIn()) { save({ at: Date.now(), ok: false, err: 'مفيش اشتراك إشعارات فعّال على الجهاز ده' }); render(); toast('مفيش اشتراك فعّال — فعّل الإشعارات الأول'); return; }
+    const who = S.me || '';
+    if (!who) { save({ at: Date.now(), ok: false, err: 'اسم الجهاز مش متحدد' }); render(); toast('حدد اسم الجهاز الأول'); return; }
+    save({ at: Date.now(), pending: true });
+    render();
+    try {
+        const p = new URLSearchParams({
+            action: 'push.send', key: key,
+            title: 'اختبار الإشعارات',
+            body: 'لو وصلتك الرسالة دي، الإشعارات شغالة على الجهاز ده.',
+            external_id: who,
+            url: 'https://sbarogaak-ctrl.github.io/consultant-calc/crm/'
+        });
+        const r = await fetch(gw + '?' + p.toString(), { cache: 'no-store' });
+        const j = await r.json();
+        let recipients = null, nid = '';
+        try { const inner = JSON.parse(j.resp || '{}'); recipients = (typeof inner.recipients === 'number' ? inner.recipients : null); nid = String(inner.id || ''); } catch (e) {}
+        const ok = !!(j && j.ok);
+        save({ at: Date.now(), ok: ok, recipients: recipients, nid: nid, err: ok ? '' : String((j && j.error) || ('HTTP ' + (j && j.status))) });
+        render();
+        toast(ok ? 'اتبعت — قوللي لو ظهرت على جهازك' : 'فشل الإرسال: ' + String((j && j.error) || ''));
+    } catch (e) {
+        save({ at: Date.now(), ok: false, err: String((e && e.message) || 'network') });
+        render();
+        toast('فشل الإرسال — اتأكد من النت');
+    }
+}
+
+function testPushHTML() {
+    let t = null;
+    try { t = JSON.parse(gwGet('crm.testPush') || 'null'); } catch (e) { t = null; }
+    let line = 'لسه ما اتبعتش.';
+    if (t && t.pending) line = 'بيبعت…';
+    else if (t && t.ok) {
+        const n = (typeof t.recipients === 'number' ? t.recipients : null);
+        line = 'اتبعت · OneSignal قبلها' + (n === null ? '' : ' لـ ' + n + ' جهاز') + ' · ' + fmtDateTime(t.at);
+    } else if (t && t.ok === false) line = 'فشل: ' + (t.err || 'خطأ') + ' · ' + fmtDateTime(t.at);
+    return `<button class="btn ghost block" style="margin:8px 0 0" data-act="testPush">اختبار الإشعارات</button>
+      <p class="hint-line">بيبعت إشعار تجريبي للجهاز ده. «اتبعت» معناها إن OneSignal قبلت الطلب — مش إن الإشعار ظهر على الشاشة.</p>
+      <div class="row"><span class="lab">آخر اختبار</span><span class="val">${esc(line)}</span></div>`;
 }
 
 function notifCard() {
@@ -2704,10 +2752,14 @@ async function syncNow(opts) {
         CSYNC.lastErr = '';
         CSYNC.pushed = pushed;
         CSYNC.pulled = pulled;
+        gwSet('crm.syncAt', String(CSYNC.lastAt));
+        gwSet('crm.syncErr', '');
+        gwSet('crm.srvCount', String(Number(j2.count || 0)));
         if ((pulled || teamMerged || conflictsFound) && !opts?.quiet) { afterChange(); render(); }
         return { ok: true, pushed: pushed, pulled: pulled, conflicts: conflictsFound, teamUp: teamPushed, teamDown: teamMerged };
     } catch (e) {
         CSYNC.lastErr = (e && e.message) || 'sync_failed';
+        try { gwSet('crm.syncErr', CSYNC.lastErr); } catch (e2) {}
         return { ok: false, error: CSYNC.lastErr };
     } finally { CSYNC.busy = false; }
 }
@@ -2769,6 +2821,7 @@ function settingsHTML() {
       <p class="hint-line">${notifLine()}</p>
       ${notifButton()}
       ${notifDiagHTML()}
+      ${testPushHTML()}
     </div>
     <div class="divider"></div>
     ${gwBlockHTML()}
@@ -2776,6 +2829,7 @@ function settingsHTML() {
       <div class="row"><span class="lab">${I18N.isEn() ? 'Last sync' : 'آخر مزامنة'}</span><span class="val">${CSYNC.lastAt ? fmtDateTime(CSYNC.lastAt) : (I18N.isEn() ? 'never' : 'لسه')}</span></div>
       ${CSYNC.lastErr ? `<div class="row"><span class="lab">${I18N.isEn() ? 'Last error' : 'آخر خطأ'}</span><span class="val">${esc(CSYNC.lastErr)}</span></div>` : ''}
       <button class="btn ghost block" style="margin:8px 0 0" data-act="syncNow2">${I18N.isEn() ? 'Sync now' : 'زامن دلوقتي'}</button>
+      ${syncStrip()}
     </div>
     <div class="divider"></div>
     <div class="divider"></div>
@@ -3216,6 +3270,29 @@ async function forceNewClient() {
 function afterChange() {
     DB.scheduleSnapshot(S.data);
     SYNC.scheduleSync(() => runSync({ auto: true }));
+    schedulePush();
+}
+
+/* أي تغيير محلي يترفع للسيرفر فورًا بدل ما نستنى مؤقت الدقيقتين */
+let pushTimer = null;
+function schedulePush() {
+    try { clearTimeout(pushTimer); } catch (e) {}
+    pushTimer = setTimeout(() => {
+        syncNow({ quiet: true }).then((r) => { try { if (r && r.ok) render(); } catch (e) {} }).catch(() => {});
+    }, 1200);
+}
+
+function syncStrip() {
+    const gw = gwGet('crm.gateway');
+    const at = Number(gwGet('crm.syncAt') || 0);
+    const err = gwGet('crm.syncErr') || '';
+    const srv = Number(gwGet('crm.srvCount') || 0);
+    const n = S.data.clients.length;
+    const fix = `<b data-act="syncNow2" style="text-decoration:underline;cursor:pointer">زامن دلوقتي</b>`;
+    if (!gw) return `<div class="warn-box" style="margin:10px 0 0">البوابة مش متظبطة على الجهاز ده — اللي بتكتبه هنا محفوظ في المتصفح ده بس.</div>`;
+    if (err) return `<div class="warn-box" style="margin:10px 0 0">آخر مزامنة فشلت (${esc(err)}) — بياناتك على الجهاز ده. ${fix}</div>`;
+    if (n > 0 && !at) return `<div class="warn-box" style="margin:10px 0 0">${n} عميل على الجهاز ده ولسه ما اترفعوش للسيرفر. ${fix}</div>`;
+    return `<p class="hint-line" style="margin:8px 2px 0">محفوظ على السيرفر · ${srv} عميل · آخر مزامنة ${at ? esc(fmtDateTime(at)) : 'لسه'}</p>`;
 }
 
 const countOf = (d) => ({
@@ -3387,6 +3464,7 @@ function onClick(e) {
         case 'toggleLang': toggleLang(); break;
         case 'openSettings': openSettings(); break;
         case 'enableNotif': enableNotifications_(); break;
+        case 'testPush': testNotifPush_(); break;
         case 'toggleKey': {
             const inp = $('#gw_key');
             if (inp) {
@@ -3975,6 +4053,8 @@ async function init() {
     if (draft && typeof draft === 'object') S.calc = Object.assign(S.calc, draft);
     render();
     notifWatch();
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { try { syncNow({ quiet: true }); } catch (e) {} } });
+    window.addEventListener('pagehide', () => { try { syncNow({ quiet: true }); } catch (e) {} });
     document.addEventListener('click', onClick);
     document.addEventListener('input', onInput);
     document.addEventListener('change', onChange);
