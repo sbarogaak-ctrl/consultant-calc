@@ -1157,12 +1157,21 @@ function reportsHTML() {
     const withFollow = all.filter((c) => c.nextFollowUp).length;
     const uStat = S.ui.repUnitStatus || 'all';
     const uSort = S.ui.repUnitSort || 'price-asc';
+    const uAreaRep = S.ui.repUnitArea || 'all';
     const m2Of = (u) => (Number(u.space) > 0 && Number(u.price) > 0 ? Math.round(Number(u.price) / Number(u.space)) : 0);
+    const repAreaKey = (u) => String(u.area || '').trim();
     /* نفس منطق تبويب الوحدات: المعروض بس (بدون صفوف ناقصة السعر أو المنطقة)،
        عشان أرقام التقارير تطابق أرقام الرئيسية والوحدات */
     const unitsVisibleAll = (S.data.units || []).filter(unitVisible);
-    const unitsShown = unitsVisibleAll
-        .filter((u) => uStat === 'all' || u.status === uStat)
+    /* أعداد المناطق بتتحسب بعد فلتر الحالة، زي شاشة الوحدات بالظبط */
+    const repBase = unitsVisibleAll.filter((u) => uStat === 'all' || u.status === uStat);
+    const repCounts = {};
+    repBase.forEach((u) => { const k = repAreaKey(u) || '__none__'; repCounts[k] = (repCounts[k] || 0) + 1; });
+    const repAreas = Array.from(new Set(unitsVisibleAll.map(repAreaKey).filter(Boolean)))
+        .sort((a, b) => (repCounts[b] || 0) - (repCounts[a] || 0));
+    const repNone = repCounts['__none__'] || 0;
+    const unitsShown = repBase
+        .filter((u) => uAreaRep === 'all' || (uAreaRep === '__none__' ? !repAreaKey(u) : repAreaKey(u) === uAreaRep))
         .slice()
         .sort((a, b) => {
             if (uSort === 'price-desc') return Number(b.price || 0) - Number(a.price || 0);
@@ -1197,6 +1206,11 @@ function reportsHTML() {
       <div class="filters">
         ${[['price-asc', 'الأرخص'], ['price-desc', 'الأغلى'], ['m2', 'سعر المتر'], ['delivery', 'التسليم']].map(([k, t]) => `<button class="f" data-repusort="${k}" aria-pressed="${uSort === k}">${t}</button>`).join('')}
       </div>
+      <div class="filters">
+        <button class="f" data-repuarea="all" aria-pressed="${uAreaRep === 'all'}">${I18N.isEn() ? 'All' : 'الكل'} · ${repBase.length}</button>
+        ${repAreas.map((x) => `<button class="f" data-repuarea="${esc(x)}" aria-pressed="${uAreaRep === x}">${esc(x)} · ${repCounts[x] || 0}</button>`).join('')}
+        ${repNone ? `<button class="f" data-repuarea="__none__" aria-pressed="${uAreaRep === '__none__'}">${I18N.isEn() ? 'Not set' : 'غير محدد'} · ${repNone}</button>` : ''}
+      </div>
       ${unitsShown.length ? `<div class="list">${unitsShown.map((u) => {
         const m2 = m2Of(u);
         return `<button class="li" data-act="openUnit" data-id="${u.id}">
@@ -1207,7 +1221,7 @@ function reportsHTML() {
           </span>
           <span class="li-end"><span class="li-num">${m2 ? money(m2) : '—'}</span><br><span class="li-sub">للمتر</span></span>
         </button>`;
-      }).join('')}</div>` : '<div class="empty">مفيش وحدات مسجلة.</div>'}
+      }).join('')}</div>` : `<div class="empty">${unitsVisibleAll.length ? 'مفيش وحدات بالفلتر ده.' : 'مفيش وحدات مسجلة.'}</div>`}
     </section>
     <section class="card">
       <div class="card-head"><h2 class="card-title">الحاسبة</h2></div>
@@ -3567,6 +3581,9 @@ function onClick(e) {
 
     const repusort = e.target.closest('[data-repusort]');
     if (repusort) { S.ui.repUnitSort = repusort.dataset.repusort; render(); return; }
+
+    const repuarea = e.target.closest('[data-repuarea]');
+    if (repuarea) { S.ui.repUnitArea = repuarea.dataset.repuarea; render(); return; }
 
     const mm = e.target.closest('[data-match]');
     if (mm) { S.ui.matchMode = mm.dataset.match; render(); return; }
