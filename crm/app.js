@@ -3287,11 +3287,11 @@ function syncStrip() {
     const at = Number(gwGet('crm.syncAt') || 0);
     const err = gwGet('crm.syncErr') || '';
     const srv = Number(gwGet('crm.srvCount') || 0);
-    const n = S.data.clients.length;
+    const n = S.data.clients.filter((c) => !c.archivedAt).length;
     const fix = `<b data-act="syncNow2" style="text-decoration:underline;cursor:pointer">زامن دلوقتي</b>`;
     if (!gw) return `<div class="warn-box" style="margin:10px 0 0">البوابة مش متظبطة على الجهاز ده — اللي بتكتبه هنا محفوظ في المتصفح ده بس.</div>`;
     if (err) return `<div class="warn-box" style="margin:10px 0 0">آخر مزامنة فشلت (${esc(err)}) — بياناتك على الجهاز ده. ${fix}</div>`;
-    if (n > 0 && !at) return `<div class="warn-box" style="margin:10px 0 0">${n} عميل على الجهاز ده ولسه ما اترفعوش للسيرفر. ${fix}</div>`;
+    if (!at || srv < n) return `<div class="warn-box" style="margin:10px 0 0">${n} عميل على الجهاز ده · ${srv} على السيرفر. ${fix}</div>`;
     return `<p class="hint-line" style="margin:8px 2px 0">محفوظ على السيرفر · ${srv} عميل · آخر مزامنة ${at ? esc(fmtDateTime(at)) : 'لسه'}</p>`;
 }
 
@@ -4061,7 +4061,7 @@ async function init() {
     // المزامنة: أول ما يفتح، وكل دقيقتين، وأول ما النت يرجع
     const autoSync = () => {
         if (!gwGet('crm.gateway') || !gwGet('crm.gateway.key')) return;
-        syncNow({ quiet: true }).then((r) => { if (r && r.pulled) render(); }).catch(() => {});
+        syncNow({ quiet: true }).then((r) => { if (r && r.ok) render(); }).catch(() => {});
     };
     setTimeout(autoSync, 2500);
     setInterval(autoSync, 120000);
