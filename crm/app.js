@@ -2013,18 +2013,33 @@ function templateText(c) {
 }
 
 /* ---------- units ---------- */
+/* العرض بيستبعد الوحدات الناقصة/غير المنطقية — الصفوف نفسها بتفضل في الشيت */
+function unitVisible(u) {
+    const area = String(u.area || '').trim();
+    const price = Number(u.price || 0);
+    const space = Number(u.space || 0);
+    const name = String(u.project || '').trim();
+    if (!area || !name) return false;
+    if (/Sheet1|conflict/i.test(name)) return false;
+    if (!(price > 0)) return false;
+    if (price < 100000) return false;
+    if (space > 0 && price / space < 10000) return false;
+    return true;
+}
+
 function unitsHTML() {
     const q = S.ui.unitQ.trim();
     const st = S.ui.unitStatus;
     const uArea = S.ui.uArea || 'all';
     const areaKey = (u) => String(u.area || '').trim();
     /* الأعداد جنب كل منطقة بتتحسب بعد الفلاتر التانية (الحالة والبحث) */
-    const base = S.data.units
+    const shown = S.data.units.filter(unitVisible);
+    const base = shown
         .filter((u) => st === 'all' || u.status === st)
         .filter((u) => !q || [u.project, u.developer, u.area].some((v) => String(v || '').includes(q)));
     const counts = {};
     base.forEach((u) => { const k = areaKey(u) || '__none__'; counts[k] = (counts[k] || 0) + 1; });
-    const uAreas = Array.from(new Set(S.data.units.map(areaKey).filter(Boolean)))
+    const uAreas = Array.from(new Set(shown.map(areaKey).filter(Boolean)))
         .sort((a, b) => (counts[b] || 0) - (counts[a] || 0));
     const noneCount = counts['__none__'] || 0;
     const rows = base
@@ -2034,7 +2049,7 @@ function unitsHTML() {
     return `
     <div class="screen-head">
       <h1 class="screen-title">الوحدات</h1>
-      <p class="screen-sub">${pl(S.data.units.length, 'وحدة واحدة', 'وحدتين', 'وحدات', 'وحدة', 'وحدات')} · ${pl(rows.length, 'واحدة ظاهرة', 'اتنين ظاهرين', 'ظاهرين', 'ظاهر', 'ظاهر')}</p>
+      <p class="screen-sub">${pl(shown.length, 'وحدة واحدة', 'وحدتين', 'وحدات', 'وحدة', 'وحدات')} · ${pl(rows.length, 'واحدة ظاهرة', 'اتنين ظاهرين', 'ظاهرين', 'ظاهر', 'ظاهر')}</p>
     </div>
     <div class="search">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
@@ -2050,7 +2065,7 @@ function unitsHTML() {
       ${noneCount ? `<button class="f" data-uarea="__none__" aria-pressed="${uArea === '__none__'}">غير محدد · ${noneCount}</button>` : ''}
     </div>` : ''}
     ${rows.length ? `<section class="card"><div class="list">${rows.map(unitRow).join('')}</div></section>`
-        : (S.data.units.length
+        : (shown.length
             ? `<div class="empty">مفيش وحدات بالفلتر ده.<br>جرّب «الكل» أو غيّر البحث.</div>`
             : `<div class="empty">مفيش وحدات لسه.<br>ابدأ بزرار «وحدة جديدة» تحت.</div>`)}
     <button class="fab" data-act="newUnit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 5v14M5 12h14"/></svg>وحدة جديدة</button>`;
@@ -2060,7 +2075,7 @@ function unitRow(u) {
     return `<button class="li" data-act="openUnit" data-id="${u.id}">
       <span class="li-main">
         <span class="li-top"><span class="li-name">${esc(u.project)}</span>${statusChip(u.status)}</span>
-        <span class="li-sub">${esc(u.developer || '—')} · ${esc(u.area || '—')} · ${esc(typeLabel(u.type))}</span>
+        <span class="li-sub">${esc(u.developer || '—')} · ${esc(u.area || '—')} · ${u.type ? esc(typeLabel(u.type)) : '<span style="color:#C9A469">نوع غير محدد</span>'}</span>
         <span class="li-sub">${esc(u.space || '—')} م² · مقدم ${esc(u.down || '—')}% · ${esc(u.years || '—')} سنة · تسليم ${esc(u.deliveryYear || '—')}</span>
       </span>
       <span class="li-end">${Number(u.price) > 0 ? `<span class="li-num">${money(u.price)}</span><br><span class="li-sub">ج.م</span>` : `<span class="li-sub">السعر غير مسجل</span>`}</span>
