@@ -2017,11 +2017,18 @@ function unitsHTML() {
     const q = S.ui.unitQ.trim();
     const st = S.ui.unitStatus;
     const uArea = S.ui.uArea || 'all';
-    const uAreas = Array.from(new Set(S.data.units.map((u) => String(u.area || '').trim()).filter(Boolean)));
-    const rows = S.data.units
+    const areaKey = (u) => String(u.area || '').trim();
+    /* الأعداد جنب كل منطقة بتتحسب بعد الفلاتر التانية (الحالة والبحث) */
+    const base = S.data.units
         .filter((u) => st === 'all' || u.status === st)
-        .filter((u) => uArea === 'all' || String(u.area || '').trim() === uArea)
-        .filter((u) => !q || [u.project, u.developer, u.area].some((v) => String(v || '').includes(q)))
+        .filter((u) => !q || [u.project, u.developer, u.area].some((v) => String(v || '').includes(q)));
+    const counts = {};
+    base.forEach((u) => { const k = areaKey(u) || '__none__'; counts[k] = (counts[k] || 0) + 1; });
+    const uAreas = Array.from(new Set(S.data.units.map(areaKey).filter(Boolean)))
+        .sort((a, b) => (counts[b] || 0) - (counts[a] || 0));
+    const noneCount = counts['__none__'] || 0;
+    const rows = base
+        .filter((u) => uArea === 'all' || (uArea === '__none__' ? !areaKey(u) : areaKey(u) === uArea))
         .sort((a, b) => Number(a.price || 0) - Number(b.price || 0));
 
     return `
@@ -2038,8 +2045,9 @@ function unitsHTML() {
       ${UNIT_STATUS.map((s) => `<button class="f" data-ustatus="${s}" aria-pressed="${st === s}">${s}</button>`).join('')}
     </div>
     ${uAreas.length ? `<div class="filters">
-      <button class="f" data-uarea="all" aria-pressed="${uArea === 'all'}">كل المناطق</button>
-      ${uAreas.map((x) => `<button class="f" data-uarea="${esc(x)}" aria-pressed="${uArea === x}">${esc(x)}</button>`).join('')}
+      <button class="f" data-uarea="all" aria-pressed="${uArea === 'all'}">الكل · ${base.length}</button>
+      ${uAreas.map((x) => `<button class="f" data-uarea="${esc(x)}" aria-pressed="${uArea === x}">${esc(x)} · ${counts[x] || 0}</button>`).join('')}
+      ${noneCount ? `<button class="f" data-uarea="__none__" aria-pressed="${uArea === '__none__'}">غير محدد · ${noneCount}</button>` : ''}
     </div>` : ''}
     ${rows.length ? `<section class="card"><div class="list">${rows.map(unitRow).join('')}</div></section>`
         : (S.data.units.length
