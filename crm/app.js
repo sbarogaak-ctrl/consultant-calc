@@ -758,8 +758,10 @@ async function rescueRestore() {
    (نفس .stat بالظبط + سهم صغير على الطرف) */
 const STAT_BTN = 'font:inherit;color:inherit;-webkit-appearance:none;appearance:none;cursor:pointer;display:block;width:100%;position:relative;text-align:start;';
 const STAT_CHEV = 'position:absolute;inset-inline-end:10px;top:50%;transform:translateY(-50%);color:var(--gold-2);opacity:.62;font-size:16px;line-height:1;pointer-events:none;';
-function statBtn(kind, label, value) {
-    return `<button type="button" class="stat" data-gostat="${kind}" style="${STAT_BTN}"><span class="k">${label}</span><span class="v">${value}</span><span aria-hidden="true" style="${STAT_CHEV}">‹</span></button>`;
+const STAT_SUB = 'display:block;margin-top:1px;font-size:10.5px;line-height:1.3;color:var(--cream-3);opacity:.8;';
+/* الرقم الكبير لازم يطابق اللي المستخدم هيشوفه في الشاشة، والإجمالي بيفضل سطر صغير تحته */
+function statBtn(kind, label, value, sub) {
+    return `<button type="button" class="stat" data-gostat="${kind}" style="${STAT_BTN}"><span class="k">${label}</span><span class="v">${value}</span>${sub ? `<span style="${STAT_SUB}">${sub}</span>` : ''}<span aria-hidden="true" style="${STAT_CHEV}">‹</span></button>`;
 }
 
 /* كل خانة بتودّي لشاشتها مفلترة، والفلاتر التانية بتترجع لوضعها */
@@ -801,9 +803,9 @@ function homeHTML() {
 
     <div class="stats">
       ${statBtn('clients', `العملاء${archivedCount() ? ` · ${archivedCount()} مؤرشف` : ''}`, activeClients().length)}
-      <button type="button" class="stat gold" data-gostat="due" style="${STAT_BTN}"><span class="k">متابعات ${DUE_TABS.find((x) => x.k === tab).t}</span><span class="v" data-out="dueCount">${due.length}</span><span aria-hidden="true" style="${STAT_CHEV}">‹</span></button>
-      ${statBtn('units', 'وحدات', S.data.units.length)}
-      ${statBtn('resclosed', 'حجز وقفل', reservedCount())}
+      <button type="button" class="stat gold" data-gostat="due" style="${STAT_BTN}"><span class="k">متابعات النهاردة</span><span class="v" data-out="dueCount">${dueClients('today').length}</span><span aria-hidden="true" style="${STAT_CHEV}">‹</span></button>
+      ${statBtn('units', 'وحدات', S.data.units.filter(unitVisible).length, `من ${S.data.units.length}`)}
+      ${statBtn('resclosed', 'حجز وقفل', S.data.units.filter((u) => unitVisible(u) && (u.status === 'محجوز' || u.status === 'مباع')).length, `من ${reservedCount()}`)}
     </div>
     ${syncStrip()}
 
