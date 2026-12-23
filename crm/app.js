@@ -366,6 +366,7 @@ async function doUnlock() {
     const h = await hashCode(code, S.lock.salt);
     if (h === S.lock.hash) {
         S.lock.mode = 'open';
+        setDeviceUnlocked(true);
         S.lock.err = '';
         S.lock.attempts = 0;
         S.lock.until = 0;
@@ -530,6 +531,7 @@ async function bioUnlock() {
         });
         if (!assertion) { S.lock.useCode = true; render(); return; }
         S.lock.mode = 'open';
+        setDeviceUnlocked(true);
         S.lock.err = '';
         S.lock.useCode = false;
     const guard = await DB.getMeta('lockGuard', null);
@@ -573,7 +575,34 @@ async function restoreFromDrive() {
     }
 }
 
+/* الجهاز بيفضل مفتوح بعد الـreload: علامة محلية على الجهاز بس.
+   الكود لسه مطلوب على أي جهاز جديد، و«اقفل دلوقتي» بيمسح العلامة. */
+const UNLOCK_KEY = 'crm.unlocked';
+const isDeviceUnlocked = () => { try { return localStorage.getItem(UNLOCK_KEY) === '1'; } catch (e) { return false; } };
+const setDeviceUnlocked = (on) => { try { if (on) localStorage.setItem(UNLOCK_KEY, '1'); else localStorage.removeItem(UNLOCK_KEY); } catch (e) { /* وضع خاص */ } };
+
+/* الفلاتر اللي المستخدم ظبطها بتفضل زي ما هي بعد الـreload */
+const UI_KEY = 'crm.ui';
+const UI_KEEP = ['stage', 'dueOnly', 'lateOnly', 'dueTab', 'unitStatus', 'uArea', 'repUnitStatus', 'repUnitSort', 'repUnitArea'];
+function saveUiState() {
+    try {
+        const out = {};
+        UI_KEEP.forEach((k) => { if (S.ui[k] !== undefined) out[k] = S.ui[k]; });
+        localStorage.setItem(UI_KEY, JSON.stringify(out));
+    } catch (e) { /* وضع خاص */ }
+}
+function loadUiState() {
+    try {
+        const raw = localStorage.getItem(UI_KEY);
+        if (!raw) return;
+        const o = JSON.parse(raw);
+        if (!o || typeof o !== 'object') return;
+        UI_KEEP.forEach((k) => { if (o[k] !== undefined && o[k] !== null) S.ui[k] = o[k]; });
+    } catch (e) { /* وضع خاص */ }
+}
+
 function lockNow() {
+    setDeviceUnlocked(false);
     S.lock.mode = 'locked';
     S.lock.err = '';
     closeSheet();
@@ -657,6 +686,7 @@ function ensureLockTimer() {
 
 function render() {
     try {
+        saveUiState();
         renderScreen();
         osIdentify_();
         if (S.lock.mode === 'open') clearLockTimer();
@@ -3004,7 +3034,7 @@ function settingsHTML() {
       <div class="row"><span class="lab">آخر نسخة احتياطية</span><span class="val">${esc(b)}</span></div>
     </div>
     <div class="divider"></div>
-    <div class="row"><span class="lab">قفل التطبيق <small>بكود، بيتطلب كل مرة تفتح</small></span><span class="val">مفعّل</span></div>
+    <div class="row"><span class="lab">قفل التطبيق <small>بكود على الأجهزة الجديدة، والجهاز ده بيفضل مفتوح لحد ما تقفله</small></span><span class="val">مفعّل</span></div>
     ${S.lock.bioAvailable ? `<div class="row"><span class="lab">فتح بالبصمة <small>اختياري — البصمة جزء من قفل الشاشة، مش تشفير</small></span><span class="val">${S.lock.bioOn ? 'مفعّلة' : 'مقفولة'}</span></div>
       <button class="btn ${S.lock.bioOn ? 'ghost' : 'gold'} block" style="margin:8px 0 0" data-act="${S.lock.bioOn ? 'removeBio' : 'registerBio'}">${S.lock.bioOn ? 'شيل البصمة' : 'فعّل البصمة'}</button>`
     : `<div class="row"><span class="lab">فتح بالبصمة</span><span class="val">الجهاز مش بيدعمها</span></div>`}
@@ -4198,8 +4228,17 @@ async function init() {
     const hash = await DB.getMeta('lockHash', null);
     const recSalt = await DB.getMeta('recSalt', null);
     const recHash = await DB.getMeta('recHash', null);
+    loadUiState();
     if (!salt || !hash) { S.lock.mode = 'setup'; }
-    else { S.lock.salt = salt; S.lock.hash = hash; S.lock.recSalt = recSalt; S.lock.recHash = recHash; S.lock.mode = 'locked'; }
+    else {
+        S.lock.salt = salt;
+        S.lock.hash = hash;
+        S.lock.recSalt = recSalt;
+        S.lock.recHash = recHash;
+        /* الجهاز اللي اتفتح قبل كده بيدخل على طول — الكود على الأجهزة الجديدة بس */
+        S.lock.mode = isDeviceUnlocked() ? 'open' : 'locked';
+        if (S.lock.mode === 'open') await loadData();
+    }
     S.lock.googleLinked = !!(await DB.getMeta('googleLinked', false));
     S.lock.bioOn = !!(await DB.getMeta('bioOn', false));
     S.lock.bioCredId = await DB.getMeta('bioCredId', null);
