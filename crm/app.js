@@ -72,7 +72,7 @@ const S = {
     route: 'home',
     data: { clients: [], units: [], activities: [] },
     ui: {
-        q: '', stage: 'all', dueTab: 'today',
+        q: '', stage: 'all', dueTab: 'today', dueOnly: false,
         unitQ: '', unitStatus: 'all',
         matchMode: 'client', matchClientId: null, matchUnitId: null,
         searchQ: '', searchF: null
@@ -754,6 +754,34 @@ async function rescueRestore() {
 }
 
 /* ---------- home ---------- */
+/* الخانات الأربعة أزرار: بتفتح الشاشة مفلترة جاهزة، وشكلها زي ما هو
+   (نفس .stat بالظبط + سهم صغير على الطرف) */
+const STAT_BTN = 'font:inherit;color:inherit;-webkit-appearance:none;appearance:none;cursor:pointer;display:block;width:100%;position:relative;text-align:start;';
+const STAT_CHEV = 'position:absolute;inset-inline-end:10px;top:50%;transform:translateY(-50%);color:var(--gold-2);opacity:.62;font-size:16px;line-height:1;pointer-events:none;';
+function statBtn(kind, label, value) {
+    return `<button type="button" class="stat" data-gostat="${kind}" style="${STAT_BTN}"><span class="k">${label}</span><span class="v">${value}</span><span aria-hidden="true" style="${STAT_CHEV}">‹</span></button>`;
+}
+
+/* كل خانة بتودّي لشاشتها مفلترة، والفلاتر التانية بتترجع لوضعها */
+function statGo(kind) {
+    if (kind === 'clients' || kind === 'due') {
+        S.ui.q = '';
+        S.ui.stage = 'all';
+        S.ui.lateOnly = false;
+        S.ui.assignOnly = false;
+        S.ui.fSrc = 'all';
+        S.ui.fArea = 'all';
+        S.ui.dueOnly = kind === 'due';
+        if (kind === 'due') S.ui.dueTab = 'today';
+        go('clients');
+        return;
+    }
+    S.ui.unitQ = '';
+    S.ui.uArea = 'all';
+    S.ui.unitStatus = kind === 'resclosed' ? 'reserved_closed' : 'all';
+    go('units');
+}
+
 function homeHTML() {
     const tab = S.ui.dueTab || 'today';
     const due = dueClients(tab);
@@ -772,10 +800,10 @@ function homeHTML() {
     </div>
 
     <div class="stats">
-      <div class="stat"><span class="k">العملاء${archivedCount() ? ` · ${archivedCount()} مؤرشف` : ''}</span><span class="v">${activeClients().length}</span></div>
-      <div class="stat gold"><span class="k">متابعات ${DUE_TABS.find((x) => x.k === tab).t}</span><span class="v" data-out="dueCount">${due.length}</span></div>
-      <div class="stat"><span class="k">وحدات</span><span class="v">${S.data.units.length}</span></div>
-      <div class="stat"><span class="k">حجز وقفل</span><span class="v">${reservedCount()}</span></div>
+      ${statBtn('clients', `العملاء${archivedCount() ? ` · ${archivedCount()} مؤرشف` : ''}`, activeClients().length)}
+      <button type="button" class="stat gold" data-gostat="due" style="${STAT_BTN}"><span class="k">متابعات ${DUE_TABS.find((x) => x.k === tab).t}</span><span class="v" data-out="dueCount">${due.length}</span><span aria-hidden="true" style="${STAT_CHEV}">‹</span></button>
+      ${statBtn('units', 'وحدات', S.data.units.length)}
+      ${statBtn('resclosed', 'حجز وقفل', reservedCount())}
     </div>
     ${syncStrip()}
 
@@ -1625,6 +1653,7 @@ function clientsHTML() {
         .filter((c) => fSrc === 'all' || String(c.source || '').trim() === fSrc)
         .filter((c) => fArea === 'all' || (c.areas || []).indexOf(fArea) > -1)
         .filter((c) => !S.ui.lateOnly || isLate(c))
+        .filter((c) => !S.ui.dueOnly || (c.nextFollowUp && c.nextFollowUp <= todayISO()))
         .filter((c) => !S.ui.assignOnly || !String(c.owner || '').trim())
         .filter((c) => !q || norm(c.name || '').includes(norm(q)) || phoneMatch(c.phone, q) || (c.areas || []).some((a) => norm(a).includes(norm(q))))
         .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar'));
@@ -1643,6 +1672,7 @@ function clientsHTML() {
       ${STAGES.map((s) => `<button class="f" data-stage="${s.id}" aria-pressed="${stage === s.id}">${s.label}</button>`).join('')}
       <button class="f" data-stage="archived" aria-pressed="${stage === 'archived'}">مؤرشف</button>
       <button class="f" data-late="1" aria-pressed="${S.ui.lateOnly ? 'true' : 'false'}">${I18N.isEn() ? 'Late' : 'متأخر'} · ${lateList().length}</button>
+      <button class="f" data-due="1" aria-pressed="${S.ui.dueOnly ? 'true' : 'false'}">${I18N.isEn() ? 'Due today' : 'فولو أب النهاردة'} · ${dueClients('today').length}</button>
       ${myRole() === 'lead' ? `<button class="f" data-unassigned="1" aria-pressed="${S.ui.assignOnly ? 'true' : 'false'}">${I18N.isEn() ? 'Needs owner' : 'محتاج توزيع'} · ${unassignedList().length}</button>` : ''}
     </div>
     ${srcList.length ? `<div class="filters">
@@ -1655,7 +1685,9 @@ function clientsHTML() {
     </div>` : ''}
     ${rows.length ? `<section class="card"><div class="list">${rows.map(clientRow).join('')}</div></section>`
         : (S.data.clients.length
-            ? `<div class="empty">مفيش عملاء بالفلتر ده.<br>جرّب «الكل» أو غيّر البحث.</div>`
+            ? (S.ui.dueOnly
+                ? `<div class="empty">مفيش عملاء ميعاد متابعتهم النهاردة أو أقدم.<br>دوس «فولو أب النهاردة» تاني تشوف الكل.</div>`
+                : `<div class="empty">مفيش عملاء بالفلتر ده.<br>جرّب «الكل» أو غيّر البحث.</div>`)
             : `<div class="empty">مفيش عملاء لسه.<br>ابدأ بزرار «عميل جديد» تحت.</div>`)}
     ${myRole() === 'lead' && unassignedList().length ? `<div class="actions" style="margin:10px 16px 0"><button class="btn ghost block" data-act="assignSheet">توزيع الليدز من غير مسؤول (${unassignedList().length})</button></div>` : ''}
     ${canEdit() ? `<button class="fab" data-act="newClient"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 5v14M5 12h14"/></svg>${I18N.isEn() ? 'New client' : 'عميل جديد'}</button>` : ''}`;
@@ -2034,8 +2066,9 @@ function unitsHTML() {
     const areaKey = (u) => String(u.area || '').trim();
     /* الأعداد جنب كل منطقة بتتحسب بعد الفلاتر التانية (الحالة والبحث) */
     const shown = S.data.units.filter(unitVisible);
+    const stMatch = (u) => st === 'all' || (st === 'reserved_closed' ? (u.status === 'محجوز' || u.status === 'مباع') : u.status === st);
     const base = shown
-        .filter((u) => st === 'all' || u.status === st)
+        .filter(stMatch)
         .filter((u) => !q || [u.project, u.developer, u.area].some((v) => String(v || '').includes(q)));
     const counts = {};
     base.forEach((u) => { const k = areaKey(u) || '__none__'; counts[k] = (counts[k] || 0) + 1; });
@@ -2058,6 +2091,7 @@ function unitsHTML() {
     <div class="filters">
       <button class="f" data-ustatus="all" aria-pressed="${st === 'all'}">الكل</button>
       ${UNIT_STATUS.map((s) => `<button class="f" data-ustatus="${s}" aria-pressed="${st === s}">${s}</button>`).join('')}
+      <button class="f" data-ustatus="reserved_closed" aria-pressed="${st === 'reserved_closed'}">${I18N.isEn() ? 'Reserved or sold' : 'محجوز أو مباع'} · ${shown.filter((u) => u.status === 'محجوز' || u.status === 'مباع').length}</button>
     </div>
     ${uAreas.length ? `<div class="filters">
       <button class="f" data-uarea="all" aria-pressed="${uArea === 'all'}">الكل · ${base.length}</button>
@@ -3477,6 +3511,9 @@ function onClick(e) {
     const nav = e.target.closest('[data-nav]');
     if (nav) { go(nav.dataset.nav); return; }
 
+    const gostat = e.target.closest('[data-gostat]');
+    if (gostat) { statGo(gostat.dataset.gostat); return; }
+
     const seg = e.target.closest('[data-seg]');
     if (seg) {
         const k = seg.dataset.seg;
@@ -3501,6 +3538,9 @@ function onClick(e) {
 
     const lateBtn = e.target.closest('[data-late]');
     if (lateBtn) { S.ui.lateOnly = !S.ui.lateOnly; render(); return; }
+
+    const dueBtn = e.target.closest('[data-due]');
+    if (dueBtn) { S.ui.dueOnly = !S.ui.dueOnly; render(); return; }
 
     const fSrc = e.target.closest('[data-fsrc]');
     if (fSrc) { S.ui.fSrc = fSrc.dataset.fsrc; render(); return; }
