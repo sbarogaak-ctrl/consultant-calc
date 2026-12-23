@@ -955,12 +955,20 @@ async function testNotifPush_() {
         });
         const r = await fetch(gw + '?' + p.toString(), { cache: 'no-store' });
         const j = await r.json();
-        let recipients = null, nid = '';
-        try { const inner = JSON.parse(j.resp || '{}'); recipients = (typeof inner.recipients === 'number' ? inner.recipients : null); nid = String(inner.id || ''); } catch (e) {}
-        const ok = !!(j && j.ok);
-        save({ at: Date.now(), ok: ok, recipients: recipients, nid: nid, err: ok ? '' : String((j && j.error) || ('HTTP ' + (j && j.status))) });
+        let recipients = null, nid = '', errs = '';
+        try {
+            const inner = JSON.parse(j.resp || '{}');
+            recipients = (typeof inner.recipients === 'number' ? inner.recipients : null);
+            nid = String(inner.id || '');
+            errs = Array.isArray(inner.errors) ? inner.errors.join(' · ') : String(inner.errors || '');
+        } catch (e) { errs = ''; }
+        /* البوابة بترجع ok حتى لو OneSignal مردّتش على جهاز — المعيار هو وجود id */
+        const sent = !!(j && j.ok) && !!nid;
+        const err = sent ? '' : (errs || String((j && j.error) || 'مفيش جهاز متسجل بالاسم ده'));
+        save({ at: Date.now(), ok: sent, recipients: recipients, nid: nid, err: err });
         render();
-        toast(ok ? 'اتبعت — قوللي لو ظهرت على جهازك' : 'فشل الإرسال: ' + String((j && j.error) || ''));
+        try { openSettings(); } catch (e) {}
+        toast(sent ? 'اتبعت — قوللي لو ظهرت على جهازك' : 'مش اتبعت: ' + err);
     } catch (e) {
         save({ at: Date.now(), ok: false, err: String((e && e.message) || 'network') });
         render();
@@ -976,7 +984,7 @@ function testPushHTML() {
     else if (t && t.ok) {
         const n = (typeof t.recipients === 'number' ? t.recipients : null);
         line = 'اتبعت · OneSignal قبلها' + (n === null ? '' : ' لـ ' + n + ' جهاز') + ' · ' + fmtDateTime(t.at);
-    } else if (t && t.ok === false) line = 'فشل: ' + (t.err || 'خطأ') + ' · ' + fmtDateTime(t.at);
+    } else if (t && t.ok === false) line = 'مش اتبعت: ' + (t.err || 'خطأ') + ' · ' + fmtDateTime(t.at);
     return `<button class="btn ghost block" style="margin:8px 0 0" data-act="testPush">اختبار الإشعارات</button>
       <p class="hint-line">بيبعت إشعار تجريبي للجهاز ده. «اتبعت» معناها إن OneSignal قبلت الطلب — مش إن الإشعار ظهر على الشاشة.</p>
       <div class="row"><span class="lab">آخر اختبار</span><span class="val">${esc(line)}</span></div>`;
