@@ -8,8 +8,9 @@
 
 const LANG_KEY = 'crm.lang';
 const AR = /[\u0600-\u06FF]/;
-let lang = 'en';
-try { if (localStorage.getItem(LANG_KEY) === 'ar') lang = 'ar'; } catch (e) { /* وضع خاص */ }
+/* العربية هي الافتراضي على أي جهاز جديد — الإنجليزي اختيار صريح بيتخزن على الجهاز */
+let lang = 'ar';
+try { if (localStorage.getItem(LANG_KEY) === 'en') lang = 'en'; } catch (e) { /* وضع خاص */ }
 
 export const getLang = () => lang;
 export const isEn = () => lang === 'en';
@@ -948,7 +949,12 @@ Object.assign(EN, {
     'ميزانية مفتوحة': 'Open budget',
     'دي الأرقام اللي حسبتها لك:': 'Here are the figures I worked out for you:',
     'دي تفاصيل الوحدة اللي كلمتك عنها:': 'Here are the details of the unit we spoke about:',
-    'وقت النشاط لازم يكون رقم وقت': 'the activity time must be a timestamp'
+    'وقت النشاط لازم يكون رقم وقت': 'the activity time must be a timestamp',
+    'مخزون الوحدات': 'Unit inventory',
+    'الأرخص': 'Lowest price',
+    'الأغلى': 'Highest price',
+    'سعر المتر': 'Price per m²',
+    'للمتر': 'per m²'
 });
 
 /* النصوص اللي عدت من غير ترجمة — بتتستخدم في فحص التغطية */
