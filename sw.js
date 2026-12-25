@@ -63,6 +63,9 @@ self.addEventListener('fetch', (event) => {
     // Leave their requests alone so a visit there never overwrites this app's offline copy, and vice versa.
     if (url.pathname.startsWith(scopePath + 'qest/')) return;
     if (url.pathname.startsWith(scopePath + 'crm/')) return;
+    // /go/ (the click gateway) also runs on its own: a click there must never overwrite this app's
+    // cached index.html with the redirect page, and it must still work when the app is offline.
+    if (url.pathname.startsWith(scopePath + 'go/')) return;
 
     if (request.mode === 'navigate') {
         event.respondWith((async () => {
