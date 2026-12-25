@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>جاري التحويل إلى واتساب… | المستشار</title>
+<style>
+  :root{--navy:#192433;--gold:#E3C88A;--cream:#F5F7FA;--muted:#C9D2DE}
+  html,body{margin:0;height:100%;background:var(--navy);color:var(--cream);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif}
+  .wrap{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;box-sizing:border-box}
+  .logo{width:66px;height:66px;border-radius:18px;background:var(--gold);color:var(--navy);display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:700}
+  h1{font-size:20px;line-height:1.6;margin:0;font-weight:600}
+  p{margin:0;color:var(--muted);font-size:14px;line-height:1.7}
+  a.btn{margin-top:8px;background:var(--gold);color:var(--navy);text-decoration:none;padding:13px 26px;border-radius:12px;font-weight:700;font-size:15px}
+  .px{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="logo">ع</div>
+  <h1>جاري تحويلك إلى واتساب…</h1>
+  <p>لو ما فتحش لوحده، اضغط الزر تحت.</p>
+  <a class="btn" id="go" href="https://wa.me/201284974848" rel="noopener">افتح واتساب</a>
+</div>
+<noscript>
+  <img class="px" width="1" height="1" alt="" src="https://script.google.com/macros/s/AKfycbyRUSnWNJdIzyYqXr1wre3NP-X1XjT5vKdDjHJUkUpv2GU-4fa91GOpR1EJUs7KYTV6/exec?code=nojs&amp;p=nojs">
+</noscript>
+<script>
+(function () {
+  var WA = 'https://wa.me/201284974848';
+  var P = new URLSearchParams(window.location.search);
+  function pick() {
+    for (var i = 0; i < arguments.length; i++) {
+      var v = P.get(arguments[i]);
+      if (v && v.trim()) return v.trim();
+    }
+    return '';
+  }
+  var code = pick('code', 'c').slice(0, 60);
+  var platform = pick('p', 'platform').slice(0, 30) || 'direct';
+  var source = pick('s', 'src').slice(0, 150);
+  var dest = code ? WA + '?text=' + encodeURIComponent(code) : WA;
+
+  var btn = document.getElementById('go');
+  if (btn) btn.href = dest;
+
+  var logUrl = 'https://script.google.com/macros/s/AKfycbyRUSnWNJdIzyYqXr1wre3NP-X1XjT5vKdDjHJUkUpv2GU-4fa91GOpR1EJUs7KYTV6/exec'
+    + '?code=' + encodeURIComponent(code)
+    + '&p=' + encodeURIComponent(platform)
+    + '&s=' + encodeURIComponent(source)
+    + '&d=' + encodeURIComponent(dest)
+    + '&r=' + Date.now().toString(36) + Math.random().toString(36).slice(2);
+
+  var jumped = false;
+  function jump() {
+    if (jumped) return;
+    jumped = true;
+    window.location.replace(dest);
+  }
+  var px = new Image();
+  px.onload = jump;
+  px.onerror = jump;
+  px.src = logUrl;
+  setTimeout(jump, 1500);
+})();
+</script>
+</body>
+</html>
