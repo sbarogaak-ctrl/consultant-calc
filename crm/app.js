@@ -3053,8 +3053,6 @@ function settingsHTML() {
     </div>
     <input type="file" id="importFile" accept="application/json,.json" hidden />
     <div class="divider"></div>
-    ${syncSectionHTML()}
-    <div class="divider"></div>
     <a class="btn ghost block" href="./privacy.html" target="_blank" rel="noopener" style="text-decoration:none">سياسة الخصوصية</a>
     <div class="divider"></div>
     <button class="btn danger block" data-act="openClear">امسح كل البيانات</button>
