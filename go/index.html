@@ -37,16 +37,17 @@
     }
     return '';
   }
-  var code = pick('code', 'c').slice(0, 60);
+  var raw = pick('code', 'c').slice(0, 60);
+  var logCode = raw || '(none)';
   var platform = pick('p', 'platform').slice(0, 30) || 'direct';
   var source = pick('s', 'src').slice(0, 150);
-  var dest = code ? WA + '?text=' + encodeURIComponent(code) : WA;
+  var dest = raw ? WA + '?text=' + encodeURIComponent(raw) : WA;
 
   var btn = document.getElementById('go');
   if (btn) btn.href = dest;
 
   var logUrl = 'https://script.google.com/macros/s/AKfycbyRUSnWNJdIzyYqXr1wre3NP-X1XjT5vKdDjHJUkUpv2GU-4fa91GOpR1EJUs7KYTV6/exec'
-    + '?code=' + encodeURIComponent(code)
+    + '?code=' + encodeURIComponent(logCode)
     + '&p=' + encodeURIComponent(platform)
     + '&s=' + encodeURIComponent(source)
     + '&d=' + encodeURIComponent(dest)
