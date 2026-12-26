@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8" />
     <meta name="referrer" content="no-referrer" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://www.google-analytics.com https://*.google-analytics.com https://www.googletagmanager.com; font-src 'self' data:; connect-src https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://stats.g.doubleclick.net; form-action 'none'; base-uri 'none'" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>حاسبة القسط — المستشار</title>
     <meta name="description" content="احسب المقدم والقسط الشهري وسعر المتر والعائد على الاستثمار، من غير تسجيل." />
@@ -287,6 +287,14 @@ h1 {
 .qr-chip img { display: block; width: 100%; height: auto; border-radius: 5px; }
 .qr-chip span { display: block; font-size: 9px; font-weight: 700; color: var(--navy); }
     </style>
+<!-- Google Analytics 4 -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-9ZWGR3DTHG"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-9ZWGR3DTHG');
+</script>
 </head>
 <body>
 <main class="screen">
@@ -442,5 +450,29 @@ h1 {
     render();
 })();
 </script>
-<script src="../track.js" defer></script><script src="./cta.js" defer></script></body>
+<script src="../track.js" defer></script><script src="./cta.js" defer></script>
+<script>
+/* قياس ضغط زرار الواتساب في Google Analytics */
+(function () {
+    'use strict';
+    var btns = document.querySelectorAll('a[href*="wa.me"]');
+    for (var i = 0; i < btns.length; i++) {
+        (function (btn, index) {
+            btn.addEventListener('click', function () {
+                var S = (window.TC && window.TC.source) || { p: 'direct', c: '' };
+                if (typeof window.gtag === 'function') {
+                    window.gtag('event', 'whatsapp_click', {
+                        page: 'qest',
+                        button_location: (btn.className || '').indexOf('cta') >= 0 ? 'footer_cta' : 'link',
+                        button_index: index,
+                        source_platform: S.p,
+                        content_code: S.c || '(none)'
+                    });
+                }
+            });
+        })(btns[i], i);
+    }
+})();
+</script>
+</body>
 </html>
