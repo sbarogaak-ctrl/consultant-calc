@@ -65,8 +65,6 @@ import { num, clamp, parseDate, addMonths, isoDate, perYearOf, freqLabel, target
   const DEFAULT_INV = { rent: '180000', rentGrowth: '10', growth: '10', exitYear: '5', vacancyMonths: '1', annualCosts: '12000', usePlan: true };
   const DEFAULT_RESALE = { name: '', asking: '', developer: '', area: '', feePct: '2', paidDown: '', remCount: '', remAmount: '' };
 
-
-
   /* ---------------------------------------------------------
      4. state
      --------------------------------------------------------- */
@@ -1143,9 +1141,9 @@ import { num, clamp, parseDate, addMonths, isoDate, perYearOf, freqLabel, target
      15. canvas kit
      --------------------------------------------------------- */
   const C = {
-    navy: '#0E1B28', cream: '#FBF6EC',
+    navy: '#192433', cream: '#FBF6EC',
     cream2: 'rgba(251,246,236,.80)', cream3: 'rgba(251,246,236,.55)',
-    gold: '#C9A469', gold2: '#E7CB94', good: '#8FDDB2',
+    gold: '#C9A96A', gold2: '#E3C88A', good: '#8FDDB2',
     line: 'rgba(251,246,236,.16)'
   };
   const F = {
@@ -1176,14 +1174,14 @@ import { num, clamp, parseDate, addMonths, isoDate, perYearOf, freqLabel, target
 
   function bg(ctx, w, h) {
     const g = ctx.createLinearGradient(0, 0, w * 0.45, h);
-    g.addColorStop(0, '#142636');
+    g.addColorStop(0, '#30445F');
     g.addColorStop(0.5, C.navy);
-    g.addColorStop(1, '#0A1520');
+    g.addColorStop(1, '#131A26');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
     const rad = ctx.createRadialGradient(w * 0.92, 0, 0, w * 0.92, 0, w * 0.85);
-    rad.addColorStop(0, 'rgba(201,164,105,.18)');
-    rad.addColorStop(1, 'rgba(201,164,105,0)');
+    rad.addColorStop(0, 'rgba(201,169,106,.13)');
+    rad.addColorStop(1, 'rgba(201,169,106,0)');
     ctx.fillStyle = rad;
     ctx.fillRect(0, 0, w, h);
   }
@@ -1678,7 +1676,6 @@ import { num, clamp, parseDate, addMonths, isoDate, perYearOf, freqLabel, target
           <span>امسح الكود</span>
         </a>
       </header>
-      <div id="installSlot"></div>
       <main id="view"></main>
       <nav class="tabbar" aria-label="أقسام الحاسبة">
         <div class="tabbar-inner">
@@ -1691,35 +1688,6 @@ import { num, clamp, parseDate, addMonths, isoDate, perYearOf, freqLabel, target
         <div><div class="s-label">—</div><div class="s-val">—</div></div>
         <div class="s-right"><div class="s-label">المستشار</div><div class="s-val" style="font-size:12px;color:var(--gold-2)">حاسبة العقار</div></div>
       </div></div>`;
-  }
-
-  function initInstall() {
-    const slot = $('#installSlot');
-    if (!slot) return;
-    let dismissed = false;
-    try { dismissed = localStorage.getItem('cc.install.dismissed') === '1'; } catch (e) {}
-    const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-    if (standalone || dismissed) return;
-    const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
-    let deferred = null;
-    const show = (mode) => {
-      slot.innerHTML = `<div class="install">
-        <p>${mode === 'ios' ? 'ثبّتها على شاشتك الرئيسية من زر المشاركة ← «إضافة إلى الشاشة الرئيسية».' : 'ثبّتها كتطبيق وتشتغل من غير إنترنت بعد أول فتح.'}</p>
-        <button data-install="go">${mode === 'ios' ? 'تمام' : 'ثبّت التطبيق'}</button>
-        <button class="dismiss" data-install="no" aria-label="إغلاق">×</button>
-      </div>`;
-    };
-    window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; show('android'); });
-    if (isIOS) show('ios');
-    slot.addEventListener('click', async e => {
-      const b = e.target.closest('[data-install]');
-      if (!b) return;
-      if (b.dataset.install === 'no' || b.dataset.install === 'go') {
-        try { localStorage.setItem('cc.install.dismissed', '1'); } catch (err) {}
-        slot.innerHTML = '';
-      }
-      if (b.dataset.install === 'go' && deferred) { deferred.prompt(); deferred = null; }
-    });
   }
 
   function applySample() {
@@ -1756,7 +1724,6 @@ import { num, clamp, parseDate, addMonths, isoDate, perYearOf, freqLabel, target
     applySample();
     if (state.saved && state.saved.length) state.saved = state.saved.filter(p => planCalc(p).ok);
     renderScreen();
-    initInstall();
     document.addEventListener('input', onInput, true);
     document.addEventListener('change', onInput, true);
     document.addEventListener('blur', onBlurFormat, true);
