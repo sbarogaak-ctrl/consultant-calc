@@ -1,4 +1,4 @@
-const CACHE = 'qest-privacy-4';
+const CACHE = 'qest-privacy-5';
 const ASSETS = [
     './',
     './index.html',
