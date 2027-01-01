@@ -45,6 +45,10 @@
   --ink-3:rgba(251,246,236,.74);
   --bg-2:rgba(251,246,236,.06);
 
+  --paper:#FFFDF8;
+  --line-dark:rgba(25,36,51,.14);
+  --ink-dark:rgba(25,36,51,.60);
+
   --line:rgba(251,246,236,.10);
   --line-2:rgba(251,246,236,.18);
   --line-3:rgba(251,246,236,.28);
@@ -155,41 +159,41 @@ a{color:inherit}
 .field-note{display:block;margin-top:5px;font-size:10.5px;color:var(--cream-4);line-height:1.4}
 .input-wrap{
   display:flex;align-items:center;gap:8px;height:48px;padding:0 12px;
-  background:var(--navy-900);border:1px solid var(--line-2);border-radius:var(--r-md);
+  background:var(--paper);border:1px solid var(--line-dark);border-radius:var(--r-md);
   transition:border-color .16s,box-shadow .16s,background .16s;
 }
-.input-wrap:focus-within{border-color:rgba(201,169,106,0.80);box-shadow:0 0 0 3px rgba(201,169,106,0.10);background:#1A2534}
-.input-wrap .suffix{font-size:11.5px;color:var(--cream-3);white-space:nowrap}
-.input-wrap .prefix{font-size:12px;color:var(--cream-3);white-space:nowrap}
+.input-wrap:focus-within{border-color:rgba(201,169,106,0.90);box-shadow:0 0 0 3px rgba(201,169,106,0.22);background:#FFFDF8}
+.input-wrap .suffix{font-size:11.5px;color:var(--ink-dark);white-space:nowrap}
+.input-wrap .prefix{font-size:12px;color:var(--ink-dark);white-space:nowrap}
 input.num,select.sel{
   flex:1;min-width:0;width:100%;height:100%;background:none;border:0;outline:0;
-  color:var(--cream);font-family:var(--f-num);font-size:17px;font-weight:500;
+  color:#192433;font-family:var(--f-num);font-size:17px;font-weight:500;
   font-variant-numeric:tabular-nums;direction:ltr;text-align:right;letter-spacing:.2px;
 }
-input.num::placeholder{color:var(--cream-4);font-family:var(--f-ar);font-weight:400}
+input.num::placeholder{color:rgba(25,36,51,.50);font-family:var(--f-ar);font-weight:400}
 input.date{
-  flex:1;min-width:0;height:100%;background:none;border:0;outline:0;color:var(--cream);
-  font-family:var(--f-num);font-size:14px;direction:ltr;text-align:right;color-scheme:dark;
+  flex:1;min-width:0;height:100%;background:none;border:0;outline:0;color:#192433;
+  font-family:var(--f-num);font-size:14px;direction:ltr;text-align:right;color-scheme:light;
 }
-select.sel{direction:rtl;text-align:right;font-family:var(--f-ar);font-size:14.5px;color:var(--cream);appearance:none}
-select.sel option{background:var(--navy-800);color:var(--cream)}
+select.sel{direction:rtl;text-align:right;font-family:var(--f-ar);font-size:14.5px;color:#192433;appearance:none}
+select.sel option{background:var(--paper);color:#192433}
 .field-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 
 /* ---------- segmented control ---------- */
-.seg{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:3px;padding:3px;background:var(--navy-900);border:1px solid var(--line);border-radius:13px}
+.seg{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:3px;padding:3px;background:var(--paper);border:1px solid var(--line-dark);border-radius:13px}
 .seg button{
-  height:36px;border:0;border-radius:10px;background:transparent;color:var(--cream-3);
+  height:36px;border:0;border-radius:10px;background:transparent;color:rgba(25,36,51,.62);
   font-size:12.5px;font-weight:600;cursor:pointer;transition:color .16s,background .16s;
 }
-.seg button[aria-pressed="true"]{background:linear-gradient(180deg,#FCF7EE,#EDE1CC);color:#192433;box-shadow:0 3px 10px rgba(0,0,0,.35)}
+.seg button[aria-pressed="true"]{background:linear-gradient(180deg,#22303F,#192433);color:var(--cream);box-shadow:0 3px 10px rgba(0,0,0,.28)}
 .seg button:active{transform:scale(.985)}
 
 /* ---------- toggle ---------- */
 .toggle-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0}
 .toggle-row .t-label{font-size:12.5px;color:var(--cream-2)}
-.switch{position:relative;flex:0 0 auto;width:44px;height:26px;border-radius:99px;border:1px solid var(--line-2);background:var(--navy-900);cursor:pointer;transition:background .18s,border-color .18s}
-.switch::after{content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:var(--cream-3);transition:transform .18s,background .18s}
-.switch[aria-checked="true"]{background:rgba(201,169,106,0.17);border-color:rgba(201,169,106,0.65)}
+.switch{position:relative;flex:0 0 auto;width:44px;height:26px;border-radius:99px;border:1px solid var(--line-dark);background:var(--paper);cursor:pointer;transition:background .18s,border-color .18s}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#192433;transition:transform .18s,background .18s}
+.switch[aria-checked="true"]{background:linear-gradient(180deg,#E3C88A,#C9A96A);border-color:rgba(201,169,106,.90)}
 .switch[aria-checked="true"]::after{transform:translateX(18px);background:linear-gradient(180deg,#F6E3BA,#C9A96A)}
 .switch-panel{overflow:hidden;max-height:0;transition:max-height .24s ease}
 .switch-panel.open{max-height:190px}
@@ -357,12 +361,12 @@ select.sel option{background:var(--navy-800);color:var(--cream)}
 .num-stepper input.num[type=number]::-webkit-outer-spin-button,
 .num-stepper input.num[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .step{
-  flex:0 0 auto;width:30px;height:30px;border-radius:9px;border:1px solid var(--line-2);
-  background:rgba(251,246,236,.05);color:var(--cream-2);font-size:16px;line-height:1;
+  flex:0 0 auto;width:30px;height:30px;border-radius:9px;border:1px solid rgba(25,36,51,.20);
+  background:rgba(25,36,51,.04);color:#192433;font-size:16px;line-height:1;
   display:inline-flex;align-items:center;justify-content:center;cursor:pointer;
   transition:background .14s,border-color .14s,color .14s;
 }
-.step:active{background:rgba(201,169,106,0.17);border-color:rgba(201,169,106,0.60);color:var(--gold-2)}
+.step:active{background:rgba(201,169,106,.28);border-color:rgba(201,169,106,.75);color:#192433}
 .example-note{
   margin:8px 0 0;padding:8px 10px;border-radius:10px;
   background:rgba(201,169,106,0.07);border:1px solid rgba(201,169,106,0.36);
@@ -389,5 +393,5 @@ select.sel option{background:var(--navy-800);color:var(--cream)}
 .calc-line:empty{display:none}
 
 /* linked gross / net */
-.num.is-auto{color:var(--ink-3);border-bottom:1px dashed rgba(201,169,106,0.55)}
+.num.is-auto{color:rgba(25,36,51,.62);border-bottom:1px dashed rgba(201,169,106,0.55)}
 .field-note.auto{color:var(--gold-2);opacity:.85}
